@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>삼국지 연의 지도</title>
+<meta name="claude:search" content="삼국지연의의 흐름을 16단계로 나눠 보여 주는 인터랙티브 역사 지도. 후한 13주를 색과 굵은 경계선으로 구분하고, 입체 지형·강·산맥·관문·성을 함께 보여 준다. 단계를 넘기면 세력과 인물 위치, 이동 경로, 전투가 바뀐다. 인물을 누르면 일러스트 초상과 능력치, 이야기 전체의 행적이 나온다. 게임풍 삼국지 지형 지도, 태블릿 가로형.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 차분한 역사 아틀라스, 이야기책 옆에 펼쳐 두는 지도
+   IDEA: 먹과 주사(朱砂)로 그린 옛 지도첩 — 단계마다 장(章)을 넘긴다
+   PICTURE: 화면 대부분을 차지하는 중국 지도, 세력은 번지는 색, 인물은 한자 말패
+   COLOUR and TYPE: 먹색 바탕·석회빛 땅·청록 바다, 강조는 주사색 / Noto Serif KR + Noto Sans KR
+   LAYOUT: 왼쪽 지도, 오른쪽 장(章) 설명, 아래 연표 띠 */
+:root{color-scheme:dark;--bg:#111816;--panel:#161f1c;--line:#2a3833;--tx:#ece6d4;--mut:#a2aa9e;--acc:#d9483a;--land:#dcd8c1;--sea:#24434b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.6 "Noto Sans KR",system-ui,sans-serif;overflow:hidden;height:100dvh}
+button{font:inherit;color:inherit}
+.serif{font-family:"Noto Serif KR",serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) 370px;grid-template-rows:minmax(0,1fr) auto;height:100dvh}
+.mapwrap{position:relative;overflow:hidden;background:var(--sea)}
+#map{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;--u:1}
+#map.drag{cursor:grabbing}
+.sc{transform:scale(var(--u))}
+.lab{paint-order:stroke;stroke:var(--land);stroke-width:3.2px;stroke-linejoin:round;fill:#2a241c;font-size:12px;font-weight:500}
+.t1 .lab{font-size:13.5px;font-weight:700}
+.ct .lab.mini,.ct.s .mk{opacity:0;transition:opacity .3s}
+#map.zin .ct .lab.mini,.ct.act .lab.mini,#map.zin .ct.s .mk,.ct.act .mk{opacity:1}
+.ct{cursor:pointer}
+.pv{font-family:"Noto Serif KR",serif;font-weight:900;font-size:22px;fill:#14110c;letter-spacing:.1em;text-anchor:middle;paint-order:stroke;stroke:#fffdf2;stroke-width:6px;stroke-linejoin:round}
+.pv tspan.h{font-size:13px;letter-spacing:.06em;font-weight:700}
+.ol{font-style:italic;font-size:13px;fill:#efe9d2;opacity:.75;letter-spacing:.14em;paint-order:stroke;stroke:#00000066;stroke-width:3px}
+.rl{font-style:italic;font-size:12px;fill:#246d92;paint-order:stroke;stroke:var(--land);stroke-width:3px;font-weight:500}
+.ml{font-size:11.5px;fill:#5d5236;paint-order:stroke;stroke:var(--land);stroke-width:3px;font-weight:500;letter-spacing:.08em}
+.tk{transition:transform .9s cubic-bezier(.5,0,.2,1),opacity .5s;cursor:pointer}
+.tk .off{transition:transform .9s cubic-bezier(.5,0,.2,1)}
+.tk circle.b{stroke:#fff8e6;stroke-width:2}
+.tk text.hz{font-family:"Noto Serif KR",serif;font-weight:900;font-size:15px;fill:#fff;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.tk text.nm{font-size:11px;font-weight:700;text-anchor:middle;fill:#1e1a14;paint-order:stroke;stroke:#f1ecda;stroke-width:3px;pointer-events:none}
+#map.sel .tk{opacity:.25}#map.sel .tk.on{opacity:1}
+.tk.on circle.b{stroke:var(--acc);stroke-width:3.5}
+.rt{fill:none;stroke-width:2.6;stroke-dasharray:7 6;animation:flow 1.2s linear infinite;opacity:.9}
+@keyframes flow{to{stroke-dashoffset:-13}}
+.bt-r{fill:none;stroke:var(--acc);stroke-width:2.4;animation:pulse 2.2s ease-in-out infinite}
+@keyframes pulse{50%{stroke-opacity:.25}}
+.bt-l{font-size:12.5px;font-weight:700;fill:#9e1f15;text-anchor:middle;paint-order:stroke;stroke:#fbf5e3;stroke-width:4px;stroke-linejoin:round}
+.hide{display:none}
+.ui{position:absolute;display:flex;gap:6px;flex-wrap:wrap}
+.layers{top:12px;left:12px;right:12px}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid #0000;background:#121a18d9;color:var(--tx);font-size:14px;cursor:pointer;backdrop-filter:blur(6px)}
+.chip[aria-pressed=false]{background:#121a1880;color:#c6cbbf;border-color:#ffffff30;text-decoration:line-through;text-decoration-color:#ffffff60}
+.chip:focus-visible,.zb:focus-visible,.st:focus-visible,.pp:focus-visible,.nv:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.zoom{right:12px;bottom:12px;flex-direction:column}
+.zb{width:44px;height:44px;border-radius:12px;border:0;background:#121a18e0;font-size:22px;cursor:pointer}
+.legend{left:12px;bottom:12px;max-width:calc(100% - 90px);background:#121a18d9;border-radius:12px;padding:8px 12px;gap:4px 14px;font-size:13px;backdrop-filter:blur(6px)}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.card{position:absolute;top:64px;right:12px;width:min(320px,calc(100% - 24px));background:#f4efdf;color:#211c15;border-radius:14px;padding:16px 18px;box-shadow:0 12px 40px #0008;max-height:calc(100% - 140px);overflow:auto}
+.card h4{margin:0;font:900 22px/1.2 "Noto Serif KR",serif}
+.card .hz{font:600 15px "Noto Serif KR",serif;color:#8a5a43;margin-left:6px}
+.card .md{font-size:13px;color:#6b6252;margin:2px 0 8px}
+.card p{margin:6px 0;font-size:14.5px}
+.card .x{position:absolute;top:6px;right:6px;width:40px;height:40px;border:0;background:none;font-size:22px;color:#6b6252;cursor:pointer}
+.card .sl{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.card .sl button{min-height:34px;border:1px solid #c9bea3;background:#fff8e8;border-radius:8px;padding:0 10px;font-size:13px;cursor:pointer;color:#211c15}
+.card .sl button.cur{background:#211c15;color:#f4efdf}
+</style>
+<div class="app">
+<div class="mapwrap" id="wrap">
+<svg id="map" role="img" aria-label="삼국지 시대 중국 지도"></svg>
+<div class="ui layers" id="layers"></div>
+<div class="ui legend" id="legend"></div>
+<div class="ui zoom"><button class="zb" id="zin" aria-label="확대">+</button><button class="zb" id="zout" aria-label="축소">−</button><button class="zb" id="zfit" aria-label="전체 보기" style="font-size:16px">⤢</button></div>
+<div class="card hide" id="card"></div>
+</div>
+
+<style>
+aside{grid-row:1/3;grid-column:2;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.brand{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.seal{width:44px;height:44px;border-radius:8px;background:var(--acc);color:#fff4e8;display:grid;place-items:center;font:900 15px/1 "Noto Serif KR",serif;writing-mode:vertical-rl;letter-spacing:-.05em}
+.brand b{font:900 20px/1.2 "Noto Serif KR",serif;display:block}
+.brand small{color:var(--mut);font-size:13px}
+.scroll{overflow:auto;padding:18px 20px 24px;flex:1}
+.ey{color:var(--acc);font-weight:700;font-size:14px}
+h2{font:900 30px/1.15 "Noto Serif KR",serif;margin:4px 0 2px;text-wrap:balance}
+.kick{color:var(--mut);font-size:14px;margin-bottom:10px}
+.sum{margin:0 0 16px;font-size:15.5px;color:#ddd7c5}
+h3{font-size:13px;color:var(--mut);font-weight:700;margin:18px 0 8px}
+.bts{display:flex;flex-wrap:wrap;gap:6px}
+.bts button{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid #d9483a70;background:#d9483a1c;color:#ffd9d2;font-size:14px;cursor:pointer}
+.pp{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;align-items:start;width:100%;text-align:left;padding:8px;border-radius:10px;border:0;background:none;cursor:pointer}
+.pp:hover{background:#ffffff0d}
+.tok{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:900 15px "Noto Serif KR",serif;color:#fff;border:2px solid #fff8e6}
+.pp b{font-size:15px}.pp .at{color:var(--mut);font-size:13px;margin-left:6px}
+.pp .nt{display:block;font-size:13.5px;color:#cfc9b7;line-height:1.45}
+.back{min-height:40px;border:1px solid var(--line);background:none;border-radius:10px;padding:0 14px;cursor:pointer;margin-bottom:14px}
+.jr{list-style:none;padding:0;margin:0}
+.jr li{display:grid;grid-template-columns:74px minmax(0,1fr);gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+.jr li.cur{color:#ffd9d2}
+.jr .n{color:var(--mut);font-size:13px}
+.pf{display:grid;grid-template-columns:104px minmax(0,1fr);gap:14px;align-items:center;margin-bottom:12px}
+.pic{width:104px;height:124px;border-radius:14px;overflow:hidden;border:2px solid #f1ecda40;background:#000}
+.pic svg,.pic img{width:100%;height:100%;display:block;object-fit:cover}
+.pbt{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pbtn{position:relative;min-height:36px;display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:none;font-size:13px;cursor:pointer;color:var(--tx)}
+.pbtn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.pbtn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.stats{margin:14px 0 6px;padding:12px 14px 10px;border-radius:12px;background:#ffffff0a;border:1px solid var(--line)}
+.stats .hd{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--mut);margin-bottom:6px}
+.sr{display:grid;grid-template-columns:40px minmax(0,1fr) 34px;gap:10px;align-items:center;font-size:14.5px;margin:6px 0}
+.sr .bar{height:10px;border-radius:5px;background:#ffffff14;overflow:hidden}
+.sr .bar i{display:block;height:100%;border-radius:5px}
+.sr b{text-align:right;font-variant-numeric:tabular-nums}
+.stats .tot{display:flex;justify-content:space-between;border-top:1px solid var(--line);margin-top:8px;padding-top:8px;font-size:14px}
+.stats .nt2{font-size:12.5px;color:var(--mut);margin:8px 0 0;line-height:1.5}
+.foot{font-size:12.5px;color:var(--mut);padding:10px 20px;border-top:1px solid var(--line)}
+nav.tl{grid-column:1;display:flex;align-items:stretch;gap:8px;padding:10px 12px;background:var(--bg);border-top:1px solid var(--line)}
+.nv{flex:none;width:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-size:20px;cursor:pointer}
+.strip{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:thin;flex:1}
+.st{flex:none;scroll-snap-align:start;min-width:112px;min-height:56px;text-align:left;padding:6px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+.st small{display:block;color:var(--mut);font-size:12.5px}.st span{font-size:14px;font-weight:700;white-space:nowrap}
+.st.cur{background:var(--acc);border-color:var(--acc)}.st.cur small{color:#ffe3dc}
+@media(max-width:900px){body{overflow:auto;height:auto}.app{grid-template-columns:minmax(0,1fr);grid-template-rows:62vh auto auto;height:auto}aside{grid-row:3;grid-column:1;border-left:0}nav.tl{grid-row:2}.scroll{overflow:visible}}
+</style>
+<aside>
+<div class="brand"><div class="seal">三國</div><div><b>삼국지 지도</b><small>『삼국지연의』의 흐름을 따라 보는 지도</small></div></div>
+<div class="scroll" id="side"></div>
+<div class="foot">경계와 위치는 후한 말 기준의 대략적인 그림이며, 이야기는 소설 『삼국지연의』를 따릅니다. ← → 키로도 넘길 수 있어요.</div>
+</aside>
+<nav class="tl"><button class="nv" id="prev" aria-label="이전 단계">‹</button><div class="strip" id="strip"></div><button class="nv" id="next" aria-label="다음 단계">›</button></nav>
+</div>
+
+<script>
+{
+const K=40,C=Math.cos(31*Math.PI/180),W=+(30*K*C).toFixed(1),H=22.5*K;
+const P=([lo,la])=>[+((lo-96)*K*C).toFixed(1),+((42.5-la)*K).toFixed(1)];
+const poly=a=>'M'+a.map(p=>P(p).join(',')).join('L')+'Z';
+const cr=ps=>{let d='M'+ps[0];for(let i=0;i<ps.length-1;i++){const p0=ps[i-1]||ps[i],p1=ps[i],p2=ps[i+1],p3=ps[i+2]||p2;const f=v=>v.toFixed(1);d+=` C${f(p1[0]+(p2[0]-p0[0])/6)},${f(p1[1]+(p2[1]-p0[1])/6)} ${f(p2[0]-(p3[0]-p1[0])/6)},${f(p2[1]-(p3[1]-p1[1])/6)} ${p2}`}return d};
+
+/* ---------- 지리 ---------- */
+const SEA=[[124.4,40],[123.6,39.8],[122.8,39.5],[122,39],[121.5,38.8],[121.2,38.85],[121.3,39.4],[121.9,39.9],[122.2,40.5],[121.6,40.9],[121,40.85],[120.5,40.4],[119.8,40],[119.2,39.4],[118.6,39.1],[117.8,38.95],[117.6,38.5],[117.8,38.1],[118.4,37.9],[119,37.7],[119.3,37.2],[119.9,37.2],[120.3,37.65],[120.9,37.8],[121.6,37.5],[122.4,37.45],[122.6,37.15],[122,36.9],[121.4,36.75],[120.7,36.4],[120.3,36.05],[119.9,35.7],[119.4,35.3],[119.25,34.75],[119.8,34.4],[120.3,33.8],[120.7,33],[120.9,32.5],[121.4,32.1],[121.9,31.7],[121.95,31],[121.6,30.8],[121,30.6],[120.6,30.35],[121.2,30.2],[121.7,30],[121.95,29.2],[121.6,28.6],[121.2,28.1],[120.8,27.6],[120.3,26.9],[119.8,26.4],[119.6,25.8],[119.3,25.4],[118.8,24.9],[118.1,24.45],[117.6,24],[116.9,23.5],[116.3,23],[115.5,22.8],[114.8,22.6],[114.2,22.3],[113.7,22.5],[113.5,22.15],[112.9,21.9],[112.2,21.7],[111.4,21.5],[110.6,21.3],[110.4,20.9],[110.2,20.3],[109.9,20.4],[109.7,21],[109.6,21.6],[109.1,21.5],[108.5,21.65],[108,21.55],[107.5,21.3],[107,21],[106.6,20.6],[106.4,20.2],[106,20],[106,19.5],[127,19.5],[127,34.2],[126.5,34.4],[126.3,35],[126.5,35.8],[126.6,36.5],[126.7,37],[126.6,37.6],[126.1,37.7],[125.4,37.8],[124.8,38.1],[125.2,38.7],[125.4,39.3],[125,39.6]];
+const TW=[[121.5,25.3],[121.95,25],[121.6,24],[121.4,23.2],[120.9,22],[120.6,22.3],[120.1,23],[120.2,23.9],[120.7,24.6],[121.1,25.1]];
+const PROV=[
+['sili','사예','司隸',[109.7,34.95],[[106.6,33.9],[106.7,34.6],[107.4,35.2],[108.6,35.3],[109.8,35.8],[110.6,36.3],[111.8,36.6],[112,35.6],[112.8,35.4],[113.9,35.9],[114.4,35.6],[114.3,34.8],[113.5,34.5],[112.8,34.3],[112.3,34],[111.5,33.8],[110.6,33.4],[109.5,33.6],[108,33.7]],'오늘날 허난 서부·산시(陝西) 중부·산시(山西) 남부','수도 낙양과 옛 수도 장안이 있는 수도권. 동탁과 조조가 천자를 손에 쥔 무대이며, 관도도 이 안에 있습니다.'],
+['ji','기주','冀州',[114.9,38.4],[[114.3,39.3],[115.5,39],[116.5,38.8],[117.5,38.6],[118.5,38.5],[118.5,38.2],[117.8,37.9],[116.9,37.8],[116.1,37.5],[116,36.6],[115.5,36.2],[114.4,35.6],[113.9,35.9],[113.7,36.3],[113.9,37.3],[113.9,38.3]],'오늘날 허베이성 남부','인구와 곡식이 가장 풍부한 땅. 원소가 한복에게서 빼앗아 근거지로 삼았고, 관도대전 뒤 조조의 위나라 본거지(업)가 됩니다.'],
+['you','유주','幽州',[119.6,40.9],[[113.6,40.9],[115.5,41.3],[117,41.4],[119,41.7],[121,42.2],[123.5,42.4],[125,41.8],[126,40.6],[126,38.3],[118.5,38.5],[117.5,38.6],[116.5,38.8],[115.5,39],[114.3,39.3],[114,40.3]],'오늘날 베이징·허베이 북부·랴오닝','유비와 장비의 고향 탁군이 있는 북쪽 끝. 백마장군 공손찬의 땅이었고, 북쪽으로 오환·선비와 맞닿습니다.'],
+['bing','병주','幷州',[110,39.3],[[107.4,35.2],[107.3,36],[106.8,37.2],[106.2,38.2],[106.3,39.8],[106.5,40.8],[108.5,41.3],[111.5,41.3],[113.6,40.9],[114,40.3],[114.3,39.3],[113.9,38.3],[113.9,37.3],[113.7,36.3],[113.9,35.9],[112.8,35.4],[112,35.6],[111.8,36.6],[110.6,36.3],[109.8,35.8],[108.6,35.3]],'오늘날 산시성(山西)과 내몽골 남부','태항산 서쪽의 고원. 여포의 고향이며 북방 기병이 강한 땅입니다.'],
+['qing','청주','靑州',[118.2,37.2],[[116,36.6],[116.1,37.5],[116.9,37.8],[117.8,37.9],[118.5,38.2],[123,38.2],[123,36.3],[120.6,36.3],[120,36.2],[119.2,36.15],[118,36.3],[117,36.65]],'오늘날 산둥성 북부·동부','황건적이 크게 일어난 곳. 조조가 이곳 황건 무리를 거둬 「청주병」을 만들었습니다. 북해의 공융이 유명합니다.'],
+['yan','연주','兗州',[116.6,35.95],[[114.3,34.8],[114.4,35.6],[115.5,36.2],[116,36.6],[117,36.65],[118,36.3],[117.7,35.8],[117.4,35.2],[116.3,34.85],[115.2,34.4],[114.6,34.4]],'오늘날 산둥 서부·허난 동북부','조조가 처음 기반을 다진 땅. 194년 여포에게 습격당해 견성 등 세 성만 남기도 했습니다.'],
+['yu','예주','豫州',[114.9,33.5],[[112.8,34.3],[113.5,34.5],[114.3,34.8],[114.6,34.4],[115.2,34.4],[116.3,34.85],[117.4,35.2],[117.05,34.5],[117.3,33.8],[117.6,33.2],[116.5,32.85],[115.6,32.4],[115,32],[114.2,32.3],[113.6,32.8],[113,33.5]],'오늘날 허난 동남부·안후이 북부','조조가 헌제를 모신 허창(허도), 조조의 고향 초가 있는 중원의 한가운데입니다.'],
+['xu','서주','徐州',[118.8,33.6],[[117.4,35.2],[117.7,35.8],[118,36.3],[119.2,36.15],[120,36.2],[120.6,36.3],[122,36.3],[122,31.9],[121,31.9],[120,32],[119,32.2],[118.3,32.5],[117.6,33.2],[117.3,33.8],[117.05,34.5]],'오늘날 장쑤 북부·산둥 남부','도겸 → 유비 → 여포 → 조조로 주인이 계속 바뀐 땅. 제갈량의 고향 낭야도 서주입니다.'],
+['yang','양주(揚州)','揚州',[117.6,27.8],[[115,32],[115.6,32.4],[116.5,32.85],[117.6,33.2],[118.3,32.5],[119,32.2],[120,32],[121,31.9],[123,31.9],[123,23],[117.6,23.2],[117.2,23.7],[116.5,24.6],[115.5,24.8],[114.3,25],[114,26.4],[114,27.5],[114.3,28.8],[115.3,29.5],[115.5,30.1],[115.6,31.2]],'오늘날 장쑤 남부·안후이 남부·저장·장시·푸젠','장강 아래쪽 「강동」. 손책이 평정하고 손권이 오나라를 세운 땅입니다.'],
+['jing','형주','荊州',[110.8,27.6],[[115,32],[114.2,32.3],[113.6,32.8],[113,33.5],[112.8,34.3],[112.3,34],[111.5,33.8],[110.6,33.4],[110.2,32],[109.7,31.2],[109.5,30],[109.3,28.5],[109.5,27],[109.6,25.8],[110,24.9],[111.5,24.7],[112.8,24.7],[113.5,24.5],[114.3,25],[114,26.4],[114,27.5],[114.3,28.8],[115.3,29.5],[115.5,30.1],[115.6,31.2]],'오늘날 후베이·후난','천하의 한가운데. 유표의 땅이었다가 조조·유비·손권이 서로 다툰 곳으로, 적벽대전과 관우의 최후가 모두 여기서 일어납니다.'],
+['yi','익주','益州',[103.8,27.6],[[106.6,33.9],[108,33.7],[109.5,33.6],[110.6,33.4],[110.2,32],[109.7,31.2],[109.5,30],[109.3,28.5],[109.5,27],[109.6,25.8],[108.5,25.4],[107.5,25],[106.2,24.2],[104.8,23],[103.5,22.6],[102.5,22.3],[101,21.8],[99.5,22.3],[98.3,23.8],[97.6,25.2],[98.6,26.8],[100.8,27.8],[101.5,29.2],[101.8,30.6],[102.3,32],[103,33.2],[103.5,33.3],[104.8,33],[105.8,33.4]],'오늘날 쓰촨·충칭·윈난·구이저우와 한중','산으로 둘러싸인 「촉」. 들어가기는 어렵지만 땅이 기름져 천부지국이라 불렸고, 유비가 촉한을 세웁니다. 북쪽의 한중이 관문입니다.'],
+['liang','양주(涼州)','涼州',[101.5,37.6],[[96,40.3],[98.5,40.2],[100.5,39.5],[102.5,39],[104.2,38.8],[106.2,38.2],[106.8,37.2],[107.3,36],[107.4,35.2],[106.7,34.6],[106.6,33.9],[105.8,33.4],[104.8,33],[103.5,33.3],[103,33.2],[102.8,34.2],[101.8,35.3],[101,36.5],[99.5,37.6],[97.5,38.8],[96,39.4]],'오늘날 간쑤·닝샤','「서량」이라 불린 서쪽 변경. 동탁·마등·마초가 이끈 강한 기병의 땅이며, 제갈량의 북벌 무대(기산·가정)도 여기입니다.'],
+['jiao','교주','交州',[109.5,22.9],[[109.6,25.8],[110,24.9],[111.5,24.7],[112.8,24.7],[113.5,24.5],[114.3,25],[115.5,24.8],[116.5,24.6],[117.2,23.7],[117.6,23.2],[118,20],[103.3,20],[103,21.5],[102.5,22.3],[103.5,22.6],[104.8,23],[106.2,24.2],[107.5,25],[108.5,25.4]],'오늘날 광둥·광시·베트남 북부','남령 산맥 너머 남쪽 끝. 사섭이 다스리다 오나라에 복속합니다.']];
+const RIV=[
+['황하',3,[[99.5,35],[100.5,35.9],[101.8,36],[103,36.1],[103.8,36.05],[104.6,36.6],[105.2,37.5],[105.9,37.6],[106.3,38.5],[106.8,39.3],[107.3,40.4],[108.2,40.85],[109.8,40.6],[111.1,40.3],[111.35,39.6],[110.9,38.6],[110.5,37.5],[110.55,36.4],[110.4,35.4],[110.3,34.65],[111.2,34.8],[112.4,34.85],[113.6,34.95],[114.4,34.9],[115.2,35.4],[115.8,35.9],[116.3,36.3],[117,36.7],[118,37.3],[118.9,37.75]],[110.95,37.9]],
+['장강',3.4,[[98.8,30],[99.2,28.2],[99.8,27],[100.5,26.8],[101.4,26.5],[102.3,26.3],[102.9,26.6],[103.3,27.4],[103.7,28.3],[104.6,28.8],[105.4,28.9],[106.5,29.55],[107.4,29.8],[108.4,30.8],[109.5,31.05],[110.4,31],[111.3,30.7],[112.2,30.3],[112.7,29.95],[113.1,29.45],[113.9,29.85],[114.3,30.6],[115,30.3],[115.9,29.75],[116.6,30.3],[117.1,30.55],[117.8,31],[118.4,31.35],[118.8,32.1],[119.4,32.2],[120.3,31.95],[121,31.8],[121.85,31.65]],[116.8,30.15]],
+['한수',2,[[106.3,33.1],[107,33.05],[108,32.8],[109,32.7],[110,32.8],[111,32.6],[111.5,32.5],[112.1,32.05],[112.5,31.3],[113.3,30.65],[113.9,30.6],[114.3,30.6]],[110.3,32.55]],
+['위수',2,[[104.3,35],[105.7,34.55],[107.1,34.38],[108,34.3],[108.9,34.38],[109.5,34.52],[110.3,34.62]],[108.1,34.55]],
+['회수',2,[[113.4,32.4],[114.5,32.3],[115.5,32.55],[116.4,32.65],[117.4,32.95],[118.5,33.35],[119.2,33.75],[119.9,34.2]],[118.3,33.1]],
+['상강',1.6,[[110.6,25.6],[111.6,26.4],[112.6,26.9],[113,27.85],[112.9,28.4],[112.9,28.95]],[112.3,27.05]],
+['감강',1.6,[[115,25.9],[115,27.1],[115.6,28.2],[115.9,28.7],[116.2,29]],[115.25,27.3]],
+['가릉강',1.6,[[106.4,33.6],[105.9,32.8],[105.8,32.4],[106,31.55],[106.1,30.8],[106.3,30],[106.5,29.6]],[106.4,30.6]],
+['민강',1.6,[[103.6,32.8],[103.6,31],[103.8,30.4],[103.8,29.6],[104.6,28.8]],[103.35,29.9]],
+['주강',1.8,[[107.3,23.6],[108.3,22.8],[109.4,23.1],[110.4,23.45],[111.3,23.5],[112.5,23.05],[113.2,22.85],[113.6,22.4]],[111.2,23.25]],
+['분수',1.4,[[111.8,39],[112.5,37.9],[111.7,36.6],[111.4,35.8],[110.6,35.6]],[111.7,37.2]],
+['요하',1.6,[[123,42.5],[122.6,41.6],[122.3,40.9],[122.2,40.65]],[122.2,41.7]]];
+const LAKE=[['동정호',112.75,29.1,.62,.34],['파양호',116.25,29.05,.3,.55],['태호',120.2,31.2,.3,.28],['소호',117.5,31.55,.26,.14]];
+const MTN=[['태항산',[[113.6,35.3],[113.9,36.4],[113.95,37.5],[114.3,38.6],[115,39.6]],[113.3,37.3]],['진령',[[104.5,34.2],[106,34],[107.5,33.95],[109,33.9],[110.4,34],[111.5,33.8]],[108.8,33.65]],['대파산',[[106.4,32.4],[107.8,32.1],[109,31.8],[110.2,31.6]],[108.2,31.75]],['연산',[[115.8,40.4],[117.2,40.5],[118.6,40.3]],[117.2,40.85]],['음산',[[107.5,41.3],[109.5,41.2],[111.8,41]],[109.6,41.65]],['기련산',[[97,39.4],[99,38.6],[101,37.9],[102.8,37]],[99.4,38.1]],['육반산',[[106.2,35.2],[106.3,36.4]],[105.65,35.9]],['민산',[[103.2,33.6],[103.5,32.3],[103.3,31.2]],[102.75,32.4]],['무릉산',[[108.6,29.6],[109.6,28.4],[110.4,27.2]],[109.2,27.8]],['대별산',[[114.3,31.4],[115.3,31.1],[116.3,30.9]],[115.3,31.45]],['남령',[[109.8,25.4],[111.5,25.2],[113,25],[114.5,25.1]],[112.2,25.55]],['무이산',[[116.3,25.8],[117.3,27],[118.2,28.2]],[117.9,27]],['태산',[[116.9,36.25],[117.3,36.25]],[117.1,36.0]],['횡단산맥',[[99.6,29.5],[99.3,27],[99.4,25.5]],[98.5,27.5]]];
+
+/* ---------- 성·관문·격전지: id, 이름, 한자, 경도, 위도, 등급, 종류(c성 p관문 s격전지), 글자 위치, 오늘날, 설명 ---------- */
+const PL=[
+['luoyang','낙양','洛陽',112.6,34.7,1,'c','l','허난성 뤄양','후한의 수도. 동탁이 불태우고 장안으로 천도했으며, 훗날 위와 진의 수도가 됩니다.'],
+['changan','장안','長安',108.9,34.3,1,'c','b','산시성 시안','전한의 옛 수도. 동탁이 헌제를 끌고 온 곳이자 연환계의 무대.'],
+['xu','허창','許昌',113.8,34.05,1,'c','r','허난성 쉬창','196년 조조가 헌제를 모셔 온 「허도」. 조조 정권의 심장부.'],
+['ye','업','鄴',114.3,36.3,1,'c','l','허베이성 한단','원소의 본거지. 204년 조조가 빼앗아 위나라의 도읍으로 삼습니다.'],
+['nanpi','남피','南皮',116.7,38,2,'c','r','허베이성 창저우','원소가 처음 태수로 있던 발해군의 성.'],
+['ji','계','薊',116.4,39.9,2,'c','t','베이징','유주의 중심 도시.'],
+['zhuo','탁군','涿郡',116,39.5,1,'c','l','허베이성 줘저우','유비와 장비의 고향. 도원결의가 이루어진 곳.'],
+['julu','거록','鉅鹿',115,37.2,2,'c','r','허베이성 싱타이','장각이 황건적을 일으킨 곳. 가까운 광종에서 큰 싸움이 벌어졌습니다.'],
+['pingyuan','평원','平原',116.4,37.2,2,'c','r','산둥성 더저우','유비가 공손찬의 추천으로 평원상을 지낸 곳.'],
+['beihai','북해','北海',118.8,36.7,2,'c','r','산둥성 웨이팡','공자의 후손 공융이 다스린 곳.'],
+['puyang','복양','濮陽',115,35.75,2,'c','r','허난성 푸양','194년 조조와 여포가 격전을 벌인 곳.'],
+['juancheng','견성','鄄城',115.5,35.55,2,'c','b','산둥성 쥐안청','여포가 연주를 습격했을 때 순욱이 끝까지 지켜 낸 성.'],
+['chenliu','진류','陳留',114.6,34.75,2,'c','r','허난성 카이펑','조조가 처음 의병을 일으킨 곳.'],
+['suanzao','산조','酸棗',114.2,35.25,2,'s','l','허난성 옌진','반동탁 연합군 제후들이 모였던 곳.'],
+['xuzhou','서주성','彭城',117.2,34.25,1,'c','b','장쑤성 쉬저우','서주의 중심(팽성). 도겸 → 유비 → 여포 → 조조로 주인이 바뀝니다.'],
+['xiapi','하비','下邳',117.95,34.3,1,'c','r','장쑤성 피저우','198년 여포가 수공을 당해 최후를 맞은 성.'],
+['xiaopei','소패','小沛',116.9,34.7,2,'c','l','장쑤성 페이현','유비가 머물던 작은 성. 여포의 「원문사극」이 여기서.'],
+['langya','낭야','琅邪',118.5,35.4,2,'c','r','산둥성 린이','제갈량의 고향.'],
+['qiao','초','譙',115.8,33.85,2,'c','b','안후이성 보저우','조조의 고향.'],
+['shouchun','수춘','壽春',116.8,32.6,1,'c','l','안후이성 서우현','원술이 스스로 황제를 칭한 곳.'],
+['hefei','합비','合肥',117.3,31.85,1,'c','l','안후이성 허페이','위·오의 최전선. 215년 장료의 소요진 전투.'],
+['ruxu','유수구','濡須口',118,31.5,2,'p','b','안후이성 우웨이','장강가의 오나라 요새. 조조와 손권이 여러 번 대치했습니다.'],
+['jianye','건업','建業',118.8,32.05,1,'c','r','장쑤성 난징','손권이 옮긴 오나라의 도읍(옛 이름 말릉).'],
+['guangling','광릉','廣陵',119.4,32.4,2,'c','t','장쑤성 양저우','225년 조비가 장강을 건너려다 물러난 곳.'],
+['wu','오군','吳',120.6,31.3,2,'c','r','장쑤성 쑤저우','손책이 강동을 평정한 뒤의 본거지.'],
+['kuaiji','회계','會稽',120.6,30,2,'c','r','저장성 사오싱','강동 남쪽의 큰 군.'],
+['chaisang','시상','柴桑',115.9,29.7,2,'c','r','장시성 주장','적벽대전 직전 제갈량이 손권을 설득한 곳.'],
+['runan','여남','汝南',114.4,33,2,'c','r','허난성 주마뎬','관도대전 무렵 유비가 머문 곳. 관우·장비·조운과 다시 모입니다.'],
+['wan','완','宛',112.5,33,1,'c','r','허난성 난양','남양군의 중심. 조조가 장수에게 기습당한 곳.'],
+['xinye','신야','新野',112.35,32.5,2,'c','r','허난성 신예','유표에게 의탁한 유비의 주둔지. 삼고초려의 출발점.'],
+['xiangyang','양양','襄陽',112.15,32,1,'c','r','후베이성 샹양','형주목 유표의 거성. 근교 융중에 제갈량의 초가가 있었습니다.'],
+['fancheng','번성','樊城',112.1,32.18,2,'c','l','후베이성 샹양','한수를 사이에 둔 양양의 맞은편 성. 219년 관우의 수공.'],
+['changban','장판','長坂',111.75,30.95,2,'s','l','후베이성 당양','조운의 단기 구출과 장비의 장판교 호통.'],
+['maicheng','맥성','麥城',112,30.7,2,'s','r','후베이성 당양','형주를 잃은 관우가 마지막으로 몰린 작은 성.'],
+['jiangling','강릉','江陵',112.2,30.35,1,'c','r','후베이성 징저우','형주 남군의 중심. 관우가 지키던 곳.'],
+['gongan','공안','公安',112.2,30,2,'c','b','후베이성 궁안','적벽 뒤 유비가 근거지로 삼은 곳.'],
+['yiling','이릉','夷陵',111.3,30.7,2,'s','l','후베이성 이창','222년 육손이 유비를 화공으로 격파한 곳.'],
+['baidi','백제성','白帝城',109.55,31.05,1,'c','t','충칭시 펑제','유비가 제갈량에게 뒷일을 부탁하고 숨진 곳.'],
+['xiakou','하구','夏口',114.3,30.55,2,'c','r','후베이성 우한','한수와 장강이 만나는 강하군의 요지.'],
+['wuchang','무창','武昌',114.85,30.4,2,'c','b','후베이성 어저우','손권이 221년 옮겨 간 도읍.'],
+['chibi','적벽','赤壁',113.9,29.75,2,'s','b','후베이성 츠비','208년 적벽대전.'],
+['huarong','화용도','華容道',112.6,29.65,2,'s','t','후베이성 젠리','패주하는 조조를 관우가 놓아 준 길.'],
+['baqiu','파구','巴丘',113.1,29.4,2,'c','r','후난성 웨양','주유가 병으로 숨진 곳.'],
+['yiyang','익양','益陽',112.35,28.6,2,'s','l','후난성 이양','관우와 노숙의 담판, 단도부회.'],
+['changsha','장사','長沙',113,28.2,2,'c','r','후난성 창사','손견이 태수였던 곳. 황충과 위연이 유비에게 합류합니다.'],
+['wuling','무릉','武陵',111.7,29,2,'c','l','후난성 창더','형주 남부 4군 중 하나.'],
+['lingling','영릉','零陵',111.6,26.2,2,'c','r','후난성 융저우','형주 남부 4군 중 하나.'],
+['guiyang','계양','桂陽',113,25.8,2,'c','r','후난성 천저우','조운이 손에 넣은 형주 남부 4군 중 하나.'],
+['jiangzhou','강주','江州',106.55,29.56,2,'c','r','충칭시','파군의 중심. 장비가 노장 엄안을 항복시킨 곳.'],
+['langzhong','낭중','閬中',106,31.55,2,'c','r','쓰촨성 랑중','장비가 지키다 숨진 곳.'],
+['chengdu','성도','成都',104.1,30.65,1,'c','l','쓰촨성 청두','익주의 중심이자 촉한의 도읍.'],
+['luocheng','낙성','雒城',104.25,31,2,'c','r','쓰촨성 광한','성도의 북쪽 관문. 가까운 낙봉파에서 방통이 전사합니다.'],
+['fu','부성','涪',104.75,31.45,2,'c','r','쓰촨성 몐양','유비와 유장이 처음 만나 잔치를 연 곳.'],
+['jiameng','가맹관','葭萌關',105.85,32.45,2,'p','r','쓰촨성 광위안','촉의 북쪽 관문. 장비와 마초의 대결.'],
+['jiange','검각','劍閣',105.5,32.05,2,'p','l','쓰촨성 젠거','촉으로 들어가는 천연 요새. 강유가 종회를 막아 냅니다.'],
+['yinping','음평','陰平',104.6,32.9,2,'p','l','간쑤성 원현','등애가 넘은 험한 샛길의 출발점.'],
+['yangping','양평관','陽平關',106.2,33.1,2,'p','l','산시성 몐현','한중의 서쪽 관문.'],
+['dingjun','정군산','定軍山',106.65,33.15,2,'s','b','산시성 몐현','219년 황충이 하후연을 벤 곳.'],
+['hanzhong','한중','漢中',107,33.07,1,'c','r','산시성 한중','장로의 땅에서 촉의 북쪽 기지로. 유비가 한중왕에 오른 곳.'],
+['qishan','기산','祁山',105.3,34.1,2,'s','l','간쑤성 리현','제갈량 북벌의 출진로.'],
+['jieting','가정','街亭',105.6,35,2,'s','l','간쑤성 친안','마속이 대패한 곳(읍참마속).'],
+['tianshui','천수','天水',105.7,34.6,2,'c','r','간쑤성 톈수이','강유의 고향.'],
+['chencang','진창','陳倉',107.15,34.35,2,'c','t','산시성 바오지','학소가 제갈량의 공격을 막아 낸 성.'],
+['wuzhang','오장원','五丈原',107.6,34.25,2,'s','r','산시성 치산','234년 제갈량이 숨을 거둔 곳.'],
+['tongguan','동관','潼關',110.3,34.55,2,'p','t','산시성 퉁관','관중의 동쪽 관문. 마초와 조조의 대결.'],
+['hulao','호뢰관','虎牢關',113.2,34.85,2,'p','t','허난성 싱양','낙양의 동쪽 관문(사수관). 삼영전여포의 무대.'],
+['guandu','관도','官渡',114,34.75,2,'s','b','허난성 중머우','200년 관도대전.'],
+['baima','백마','白馬',114.5,35.55,2,'s','l','허난성 화현','관우가 안량을 벤 곳.'],
+['wuchao','오소','烏巢',114.45,35.08,2,'s','r','허난성 옌진','조조가 원소군의 군량을 불태운 곳.'],
+['jinyang','진양','晉陽',112.5,37.85,2,'c','r','산시성 타이위안','병주의 중심.'],
+['yijing','역경','易京',116.1,38.95,2,'c','l','허베이성 슝현','공손찬의 요새. 199년 원소에게 함락.'],
+['bailang','백랑산','白狼山',119.8,41.4,2,'s','r','랴오닝성 카쭤','207년 조조가 오환을 격파한 곳.'],
+['xiangping','요동','襄平',123.2,41.3,2,'c','r','랴오닝성 랴오양','공손씨가 다스린 요동의 중심(양평).'],
+['wuwei','무위','武威',102.6,37.9,2,'c','r','간쑤성 우웨이','서량 군벌의 본거지.'],
+['jincheng','금성','金城',103.8,36.1,2,'c','r','간쑤성 란저우','한수의 근거지.'],
+['nanzhong','남중','南中',102.3,25.2,2,'c','r','윈난성 일대','맹획이 이끈 남만의 땅.'],
+['lushui','노수','瀘水',102.4,26.6,2,'s','r','진사강 일대','제갈량이 한여름에 건넌 독기 서린 강.'],
+['panyu','번우','番禺',113.3,23.1,2,'c','r','광둥성 광저우','교주 남해군의 중심.'],
+['jiaozhi','교지','交趾',105.85,21,2,'c','r','베트남 하노이','사섭이 다스린 교주의 중심.']];
+const PI={};PL.forEach(p=>PI[p[0]]={id:p[0],ko:p[1],hz:p[2],xy:P([p[3],p[4]]),t:p[5],k:p[6],lp:p[7],md:p[8],nt:p[9]});
+
+/* ---------- 세력과 인물 ---------- */
+const F={han:['한 조정','#8b8676'],yellow:['황건적','#d4a017'],dong:['동탁','#5e3b73'],cao:['조조','#2f62b0'],liu:['유비','#2f8f55'],sun:['손씨','#c9372c'],yuan:['원소','#c17a1f'],ys:['원술','#8f7a2b'],lubu:['여포','#8a2f86'],lb:['유표','#1f8c8c'],lz:['유장','#7a8b2a'],ma:['서량(마씨)','#7b5038'],gsz:['공손찬','#56708a'],tq:['도겸','#a4708a'],zl:['장로','#cc6aa0'],zx:['장수','#9a8458'],gsd:['요동 공손씨','#6c7f86'],meng:['남만','#55703c'],jin:['진(晉)','#4b4f9a']};
+const CH=[
+['liubei','유비','備','liu','탁군 출신의 한 황실 먼 후손. 인덕으로 사람을 모아 촉한의 첫 황제가 됩니다(161–223).'],
+['guanyu','관우','羽','liu','유비의 의형제. 청룡언월도와 긴 수염의 「미염공」. 형주를 지키다 219년 최후를 맞습니다.'],
+['zhangfei','장비','飛','liu','유비의 막내 의동생. 장팔사모, 장판교의 호통. 221년 부하에게 피살.'],
+['zhaoyun','조운','雲','liu','상산 출신. 공손찬 밑에 있다 유비에게. 장판에서 아두를 구한 「온몸이 담덩어리」.'],
+['zhuge','제갈량','亮','liu','자 공명, 별명 와룡. 삼고초려로 유비의 군사가 되어 천하삼분지계를 세우고 승상으로 북벌합니다.'],
+['pangtong','방통','統','liu','별명 봉추. 유비의 입촉을 이끌다 낙봉파에서 전사합니다.'],
+['huangzhong','황충','忠','liu','장사의 노장. 정군산에서 하후연을 벤 오호대장군.'],
+['machao','마초','超','ma','서량의 「금마초」. 동관에서 조조를 궁지로 몰았고, 훗날 유비에게 귀순합니다.'],
+['weiyan','위연','延','liu','장사에서 유비에게 합류. 한중 태수로 북쪽 관문을 지킵니다.'],
+['jiangwei','강유','維','liu','천수 출신, 제갈량의 후계자. 촉이 망할 때까지 북벌을 이어 갑니다.'],
+['liushan','유선','禪','liu','아명 아두. 유비의 아들로 촉한 2대 황제. 263년 항복합니다.'],
+['caocao','조조','操','cao','패국 초 출신. 천자를 끼고 북방을 통일한 난세의 간웅. 위나라의 기틀을 닦습니다(155–220).'],
+['xiahouyuan','하후연','淵','cao','조조의 장수, 급습의 달인. 정군산에서 황충에게 전사합니다.'],
+['zhangliao','장료','遼','cao','여포의 장수였다가 조조에게. 합비 소요진에서 손권을 무너뜨린 명장.'],
+['caopi','조비','丕','cao','조조의 아들. 220년 헌제의 자리를 물려받아 위나라 황제가 됩니다.'],
+['simayi','사마의','懿','cao','자 중달. 제갈량의 북벌을 막아 낸 위의 전략가. 진나라의 바탕을 만듭니다.'],
+['dengai','등애','艾','cao','위의 장수. 음평 샛길로 성도를 기습해 촉을 멸망시킵니다.'],
+['zhonghui','종회','會','cao','위의 장수. 촉 정벌군의 총대장으로 검각에서 강유와 대치합니다.'],
+['simayan','사마염','炎','jin','사마의의 손자. 265년 진을 세우고 280년 천하를 통일합니다.'],
+['sunjian','손견','堅','sun','「강동의 호랑이」. 반동탁 연합의 선봉으로 옥새를 얻었다가 현산에서 전사합니다.'],
+['sunce','손책','策','sun','손견의 장남 「소패왕」. 강동을 평정했으나 26세에 세상을 떠납니다.'],
+['sunquan','손권','權','sun','손책의 동생. 적벽에서 유비와 손잡고, 229년 오나라 황제가 됩니다.'],
+['zhouyu','주유','瑜','sun','손책의 의형제이자 적벽대전 총사령관. 36세에 파구에서 병사합니다.'],
+['lusu','노숙','肅','sun','손권과 유비의 동맹을 이끈 오의 전략가. 주유의 뒤를 잇습니다.'],
+['lumeng','여몽','蒙','sun','「괄목상대」의 주인공. 백의도강으로 관우에게서 형주를 빼앗습니다.'],
+['luxun','육손','遜','sun','서생 출신 오의 대도독. 이릉에서 유비를 화공으로 격파합니다.'],
+['sunhao','손호','皓','sun','오나라의 마지막 황제. 280년 진에 항복합니다.'],
+['dongzhuo','동탁','卓','dong','서량의 군벌. 낙양에 들어와 황제를 갈아치운 폭군. 여포에게 죽습니다.'],
+['diaochan','초선','貂','dong','왕윤의 양녀. 연환계로 동탁과 여포 사이를 갈라놓는 소설 속 인물.'],
+['lubu','여포','布','lubu','「사람 중엔 여포, 말 중엔 적토」. 천하무적이지만 주인을 여러 번 배신하고 하비에서 최후를 맞습니다.'],
+['yuanshao','원소','紹','yuan','4대에 걸쳐 삼공을 낸 명문가. 하북의 패자였으나 관도에서 조조에게 집니다.'],
+['yuanshu','원술','術','ys','원소의 이복동생. 옥새를 손에 넣고 스스로 황제를 칭했다가 몰락합니다.'],
+['liubiao','유표','表','lb','형주목. 난세에도 형주를 평화롭게 지켰고 유비를 신야에 머물게 합니다.'],
+['liuzhang','유장','璋','lz','익주목. 장로를 막으려 유비를 불렀다가 촉을 넘겨주게 됩니다.'],
+['zhanglu','장로','魯','zl','한중을 다스린 오두미도의 교주. 215년 조조에게 항복합니다.'],
+['taoqian','도겸','謙','tq','서주목. 숨을 거두며 서주를 유비에게 맡깁니다(삼양서주).'],
+['gongsunzan','공손찬','瓚','gsz','유주의 「백마장군」. 유비의 동문으로, 원소에게 패해 역경에서 최후를 맞습니다.'],
+['mateng','마등','騰','ma','서량 태수, 마초의 아버지. 조조 암살을 꾀하다 죽습니다.'],
+['zhangxiu','장수','繡','zx','완성의 군벌. 조조를 기습해 전위와 조앙을 죽게 합니다.'],
+['zhangjiao','장각','角','yellow','태평도 교주 「천공장군」. 황건적의 난을 일으킵니다.'],
+['menghuo','맹획','獲','meng','남만의 왕. 제갈량에게 일곱 번 잡혔다 풀려난 끝에 진심으로 복종합니다.']];
+const CI={};CH.forEach(c=>CI[c[0]]={id:c[0],ko:c[1],hz:c[2],f:c[3],bio:c[4]});
+
+/* ---------- 능력치 (코에이 『삼국지 14 with 파워업키트』 기준, 공개 자료에서 모은 수치) ---------- */
+const SK=['통솔','무력','지력','정치','매력'];
+const SS={liubei:[76,73,74,78,99],guanyu:[96,97,75,63,94],zhangfei:[86,98,33,22,44],zhaoyun:[91,96,76,65,81],zhuge:[93,38,100,96,93],pangtong:[78,34,97,85,69],huangzhong:[87,93,63,52,74],machao:[90,96,44,26,82],weiyan:[84,92,69,46,39],jiangwei:[91,89,90,67,80],liushan:[3,5,9,4,68],caocao:[98,72,91,94,96],xiahouyuan:[92,91,55,61,79],zhangliao:[95,92,78,58,77],caopi:[70,71,83,86,84],simayi:[99,63,96,92,90],dengai:[94,87,89,81,70],zhonghui:[83,51,91,79,62],simayan:[69,59,76,78,74],sunjian:[94,90,77,72,90],sunce:[93,92,69,68,91],sunquan:[76,67,80,89,95],zhouyu:[97,71,96,86,94],lumeng:[82,81,49,48,74],luxun:[96,69,95,88,91],sunhao:[13,28,31,6,4],dongzhuo:[85,85,69,19,37],diaochan:[20,26,81,65,95],lubu:[95,100,26,13,36],yuanshao:[81,69,70,73,92],yuanshu:[44,65,68,15,42],liubiao:[48,31,71,83,85],liuzhang:[18,5,9,38,70],zhanglu:[51,26,73,78,89],taoqian:[51,33,63,64,77],gongsunzan:[84,83,71,46,77],mateng:[82,80,51,59,89],zhangjiao:[89,25,86,80,98],menghuo:[80,87,42,45,80]};
+const SN={liubei:'특성 보정을 뺀 기본 수치예요.',zhangfei:'217년 이후 시나리오에서는 통솔 89 · 지력 63으로 올라요.',lumeng:'「괄목상대」 이후(211년~)에는 통솔 92 · 지력 89 · 정치 78 · 매력 84로 성장해요.',liushan:'다른 자료에서 모은 참고 수치예요(이 판에서는 확인하지 못했어요).'};
+const tier=v=>v>=90?'#f0c14b':v>=80?'#ec8a43':v>=70?'#7cc56f':v>=60?'#5aa8c4':'#8a9591';
+
+/* ---------- 초상: 직접 그린 일러스트 [피부, 머리색, 모자, 수염, 얼굴형(w넓은 n갸름 e큰귀), 눈썹(f매서움)] ---------- */
+const PS={liubei:['#efc9a4','#1f1b18','guan','mid','e','n'],guanyu:['#c7634a','#1c1816','guan','long','n','f'],zhangfei:['#94603f','#16120f','band','bushy','w','f'],zhaoyun:['#efc9a4','#1f1b18','helm','none','','f'],zhuge:['#f0d2b0','#1f1b18','scarf','goat','n','n'],pangtong:['#d9b08a','#1f1b18','scarf','goat','w','n'],huangzhong:['#dcae86','#d9d5cd','helm','mid','','f'],machao:['#f2d3b1','#1f1b18','helm','none','','f'],weiyan:['#c98d68','#1f1b18','helm','mous','','f'],jiangwei:['#efc9a4','#1f1b18','bun','none','','n'],liushan:['#f3d6b8','#1f1b18','crown','none','n','n'],caocao:['#e4bd98','#1b1714','guan','goat','','f'],xiahouyuan:['#d9a982','#1f1b18','helm','mous','','f'],zhangliao:['#d9a982','#1f1b18','helm','mid','','f'],caopi:['#efc9a4','#1f1b18','crown','mous','','n'],simayi:['#e4bd98','#1b1714','guan','goat','n','f'],dengai:['#e4bd98','#1f1b18','helm','mous','','n'],zhonghui:['#efc9a4','#1f1b18','guan','mous','n','n'],simayan:['#efc9a4','#1f1b18','crown','mid','w','n'],sunjian:['#d9a982','#1f1b18','band','mid','w','f'],sunce:['#efc9a4','#2a1c14','bun','mous','','f'],sunquan:['#e4bd98','#1f1b18','guan','mid','','n','#5a2a38'],zhouyu:['#f2d3b1','#1f1b18','guan','mous','n','n'],lusu:['#e4bd98','#1f1b18','guan','mid','w','n'],lumeng:['#e4bd98','#1f1b18','helm','mous','','f'],luxun:['#f2d3b1','#1f1b18','guan','none','n','n'],sunhao:['#efc9a4','#1f1b18','crown','mous','w','f'],dongzhuo:['#d9a982','#1b1714','guan','bushy','w','f'],diaochan:['#f6dcc3','#14100f','fem','none','n','n'],lubu:['#efc9a4','#1b1714','plume','mous','','f'],yuanshao:['#e4bd98','#1b1714','guan','mid','','n'],yuanshu:['#e4bd98','#1b1714','crown','mous','w','n'],liubiao:['#e4bd98','#d0ccc4','guan','mid','','n'],liuzhang:['#efc9a4','#1b1714','guan','mous','n','n'],zhanglu:['#e4bd98','#1b1714','scarf','goat','','n'],taoqian:['#e4bd98','#d6d2ca','guan','mid','','n'],gongsunzan:['#e4bd98','#1b1714','helm','mid','','f'],mateng:['#d9a982','#1f1b18','helm','mid','w','f'],zhangxiu:['#d9a982','#1f1b18','helm','mous','','f'],zhangjiao:['#dcae86','#d6d2ca','turban','long','n','n'],menghuo:['#a8704c','#16120f','wild','bushy','w','f']};
+function portrait(cid){
+const c=CI[cid],sp=PS[cid]||['#efc9a4','#1f1b18','guan','none','','n'],[skin,hair,hat,beard,sh,brow,bcol]=sp,fc=col(c.f),bc=bcol||hair;
+const rx=sh.includes('w')?25:sh.includes('n')?19.5:22,ry=sh.includes('n')?28:26,ex=sh.includes('e')?[5.4,9]:[3.8,6];
+const eye=brow==='f'?'#120d0a':'#2a1f19';
+let s=`<svg viewBox="0 0 100 124" role="img" aria-label="${c.ko} 그림" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="124" fill="${fc}"/><rect width="100" height="124" fill="#000" opacity=".3"/><circle cx="50" cy="48" r="44" fill="#fff" opacity=".1"/><text x="50" y="92" text-anchor="middle" font-family="Noto Serif KR,serif" font-weight="900" font-size="86" fill="#fff" opacity=".1">${c.hz}</text>`;
+s+=`<path d="M4,124 C6,100 26,90 50,90 C74,90 94,100 96,124Z" fill="${fc}"/><path d="M4,124 C6,100 26,90 50,90 C74,90 94,100 96,124Z" fill="#fff" opacity=".16"/>`;
+if(hat==='helm'||hat==='plume')s+=`<ellipse cx="20" cy="100" rx="15" ry="9" fill="#8b9096"/><ellipse cx="80" cy="100" rx="15" ry="9" fill="#8b9096"/><path d="M20,96 q0,-2 0,0M8,100 h24M68,100 h24" stroke="#5d6166" stroke-width="1.2"/>`;
+s+=`<path d="M38,88 L50,110 L62,88" fill="none" stroke="#f1ecda" stroke-width="4.5" stroke-linejoin="round"/>`;
+s+=`<rect x="43" y="68" width="14" height="24" rx="4" fill="${skin}"/><rect x="43" y="68" width="14" height="24" rx="4" fill="#000" opacity=".16"/>`;
+if(hat==='fem')s+=`<path d="M22,46 C14,82 22,100 30,106 L70,106 C78,100 86,82 78,46Z" fill="${hair}"/>`;
+if(hat==='wild')s+=`<path d="M18,56 L12,38 L24,40 L20,22 L34,30 L36,12 L46,24 L54,8 L60,24 L72,12 L72,30 L84,22 L78,40 L90,38 L82,56Z" fill="${hair}"/>`;
+s+=`<ellipse cx="${50-rx}" cy="54" rx="${ex[0]}" ry="${ex[1]}" fill="${skin}"/><ellipse cx="${50+rx}" cy="54" rx="${ex[0]}" ry="${ex[1]}" fill="${skin}"/><ellipse cx="50" cy="52" rx="${rx}" ry="${ry}" fill="${skin}"/><ellipse cx="50" cy="52" rx="${rx}" ry="${ry}" fill="none" stroke="#000" stroke-opacity=".18"/>`;
+if(hat==='fem')s+=`<circle cx="38" cy="58" r="4.5" fill="#e8838a" opacity=".35"/><circle cx="62" cy="58" r="4.5" fill="#e8838a" opacity=".35"/>`;
+const by=brow==='f'?[-2,3]:[0,1.8];
+s+=`<path d="M${36-by[0]},${46-by[0]} L46,${45+by[0]}M54,${45+by[0]} L${64+by[0]},${46-by[0]}" stroke="${hair==='#d9d5cd'||hair==='#d0ccc4'||hair==='#d6d2ca'?'#8a857c':hair}" stroke-width="${by[1]}" stroke-linecap="round"/>`;
+s+=`<path d="M38,51 q4,-3 8,0 M54,51 q4,-3 8,0" fill="none" stroke="${eye}" stroke-width="1.9" stroke-linecap="round"/><circle cx="42" cy="51.4" r="1.2" fill="${eye}"/><circle cx="58" cy="51.4" r="1.2" fill="${eye}"/>`;
+s+=`<path d="M50,52 v9 q-2,2 -4,1" fill="none" stroke="#000" stroke-opacity=".25" stroke-width="1.3" stroke-linecap="round"/><path d="M44,69 q6,${brow==='f'?-1:3} 12,0" fill="none" stroke="#7a3b2e" stroke-width="1.7" stroke-linecap="round"/>`;
+if(beard==='bushy')s+=`<path d="M25,58 C24,82 40,88 50,88 C60,88 76,82 75,58 L69,68 L63,61 L56,70 L50,62 L44,70 L37,61 L31,68Z" fill="${bc}"/><path d="M43,68 q7,-4 14,0" stroke="${skin}" stroke-width="2" fill="none" opacity=".0"/>`;
+if(beard==='mid')s+=`<path d="M29,60 C31,86 69,86 71,60 C65,71 35,71 29,60Z" fill="${bc}"/><path d="M40,64 q10,-6 20,0 q-10,4 -20,0Z" fill="${bc}"/>`;
+if(beard==='long')s+=`<path d="M29,58 C27,92 40,114 50,118 C60,114 73,92 71,58 C66,74 34,74 29,58Z" fill="${bc}"/><path d="M40,64 q10,-6 20,0 q-10,4 -20,0Z" fill="${bc}"/><path d="M50,80 V112M43,78 Q42,98 46,112M57,78 Q58,98 54,112" stroke="#000" stroke-opacity=".25" fill="none"/>`;
+if(beard==='goat')s+=`<path d="M41,64 q9,-5 18,0 q-9,4 -18,0Z" fill="${bc}"/><path d="M45,71 C46,86 54,86 55,71 C52,75 48,75 45,71Z" fill="${bc}"/>`;
+if(beard==='mous')s+=`<path d="M40,64 q10,-6 20,0 q-10,5 -20,0Z" fill="${bc}"/>`;
+const cap=`<path d="M26,42 C24,20 36,13 50,13 C64,13 76,20 74,42 C68,34 60,31 50,31 C40,31 32,34 26,42Z" fill="${hair}"/>`;
+if(hat==='guan')s+=`${cap}<rect x="43" y="4" width="14" height="12" rx="4" fill="${hair}"/><path d="M26,40 C32,33 68,33 74,40" fill="none" stroke="#e1b84a" stroke-width="3"/><path d="M35,12 L65,12" stroke="#e1b84a" stroke-width="2"/>`;
+if(hat==='bun')s+=`${cap}<circle cx="50" cy="9" r="7" fill="${hair}"/><path d="M42,12 L58,6" stroke="#e1b84a" stroke-width="2.2" stroke-linecap="round"/><path d="M26,40 C32,33 68,33 74,40" fill="none" stroke="${fc}" stroke-width="3.5"/>`;
+if(hat==='band')s+=`${cap}<path d="M26,41 C28,33 72,33 74,41" fill="none" stroke="#c0392b" stroke-width="5.5"/><path d="M72,38 L84,46 M72,40 L80,52" stroke="#c0392b" stroke-width="3.5" stroke-linecap="round"/>`;
+if(hat==='helm')s+=`<path d="M24,46 C22,17 38,8 50,8 C62,8 78,17 76,46 L68,40 C62,34 38,34 32,40Z" fill="#a4a9ae"/><path d="M24,46 C22,17 38,8 50,8 C62,8 78,17 76,46" fill="none" stroke="#5d6166" stroke-width="1.4"/><path d="M30,38 C40,30 60,30 70,38" fill="none" stroke="#e1b84a" stroke-width="3"/><path d="M50,8 V30" stroke="#5d6166" stroke-width="1.4"/><ellipse cx="50" cy="6" rx="4" ry="6" fill="#c0392b"/>`;
+if(hat==='plume')s+=`<path d="M24,46 C22,17 38,10 50,10 C62,10 78,17 76,46 L68,40 C62,34 38,34 32,40Z" fill="#d6b24a"/><path d="M30,38 C40,30 60,30 70,38" fill="none" stroke="#7a5b12" stroke-width="2.4"/><path d="M42,14 C32,2 20,0 8,6 M58,14 C68,2 80,0 92,6" fill="none" stroke="#e9d98a" stroke-width="3.6" stroke-linecap="round"/><path d="M42,14 C32,4 20,2 10,8 M58,14 C68,4 80,2 90,8" fill="none" stroke="#a8782a" stroke-width="1" stroke-linecap="round"/>`;
+if(hat==='crown')s+=`${cap}<rect x="26" y="8" width="48" height="8" rx="2" fill="#16130f"/><path d="M30,16 V34 M38,16 V32 M46,16 V32 M54,16 V32 M62,16 V32 M70,16 V34" stroke="#e8d79a" stroke-width="1.3" stroke-dasharray="1.5 3" stroke-linecap="round"/><rect x="26" y="8" width="48" height="2.4" fill="#e1b84a"/>`;
+if(hat==='scarf')s+=`<path d="M27,40 C25,16 38,10 50,10 C62,10 75,16 73,40 C66,31 34,31 27,40Z" fill="#ece7d6" stroke="#0003"/><path d="M73,30 L87,52 M27,30 L13,52" stroke="#ece7d6" stroke-width="6" stroke-linecap="round"/><path d="M34,18 C44,12 56,12 66,18" fill="none" stroke="#0002"/>`+(cid==='zhuge'?`<g transform="translate(76,100) rotate(-24)"><ellipse rx="12" ry="19" fill="#f7f4ea" stroke="#8a8578"/><path d="M0,-17 V17 M-7,-13 L0,8 M7,-13 L0,8" stroke="#bdb8a8" stroke-width=".9"/><rect x="-2" y="17" width="4" height="12" fill="#6b4a2a"/></g>`:'');
+if(hat==='turban')s+=`<path d="M24,42 C22,16 38,10 50,10 C62,10 78,16 76,42 C66,33 34,33 24,42Z" fill="#e3b81f"/><path d="M26,34 C40,28 60,28 74,34 M28,26 C42,20 58,20 72,26" fill="none" stroke="#a37b0a" stroke-width="1.5"/><path d="M74,34 L88,48 M74,30 L90,38" stroke="#e3b81f" stroke-width="5" stroke-linecap="round"/>`;
+if(hat==='fem')s+=`<path d="M26,44 C22,18 38,10 50,10 C62,10 78,18 74,44 C66,28 58,26 50,26 C42,26 34,28 26,44Z" fill="${hair}"/><circle cx="50" cy="9" r="6" fill="${hair}"/><path d="M38,14 q-8,-6 -14,0" fill="none" stroke="#e1b84a" stroke-width="2"/><circle cx="62" cy="15" r="3.2" fill="#f08ca0"/><circle cx="67" cy="19" r="2.6" fill="#f6b0bf"/><circle cx="57" cy="19" r="2.6" fill="#f6b0bf"/>`;
+if(hat==='wild')s+=`<path d="M24,42 C22,20 36,14 50,14 C64,14 78,20 76,42 C68,34 60,31 50,31 C40,31 32,34 24,42Z" fill="${hair}"/><path d="M26,36 C40,30 60,30 74,36" fill="none" stroke="#c0392b" stroke-width="4"/><path d="M50,15 L46,0 M58,16 L64,2 M42,16 L34,3" stroke="#4aa0c8" stroke-width="3.6" stroke-linecap="round"/><circle cx="50" cy="33" r="2.4" fill="#f1ecda"/>`;
+return s+'</svg>'}
+
+/* ---------- 이야기 단계 ---------- */
+const NC='xu luoyang chenliu juancheng puyang xuzhou xiapi xiaopei qiao shouchun hefei wan runan changan tongguan hulao ye nanpi julu pingyuan beihai ji zhuo yijing jinyang langya guangling';
+const WEI=NC+' xiangyang fancheng xinye wuwei jincheng tianshui chencang';
+const WU='wu kuaiji jianye chaisang baqiu ruxu xiakou wuchang changsha guiyang jiangling gongan wuling lingling yiling panyu jiaozhi';
+const SHU='hanzhong yangping chengdu luocheng fu jiameng jiangzhou baidi langzhong jiange';
+const ST=[
+{y:'184년',t:'황건적의 난',k:'도원결의',s:'태평도 교주 장각이 「푸른 하늘은 죽었으니 누런 하늘이 일어서리라」를 외치며 거록에서 봉기하자, 누런 두건을 두른 무리가 전국을 휩쓴다. 탁군에서는 유비·관우·장비가 복숭아밭에서 의형제를 맺고 의용군으로 나선다. 조조는 영천에서, 손견은 완성에서 공을 세운다. 광종에서 장각에게 쫓기던 동탁은 유비 삼형제에게 구조되지만 벼슬 없는 그들을 업신여긴다.',
+o:{yellow:'julu wan runan',han:'luoyang changan ye zhuo xuzhou jiangling chengdu'},
+p:[['zhangjiao','julu','','황건적의 우두머리'],['liubei','julu','zhuo','도원결의 뒤 의용군으로 출전'],['guanyu','julu','zhuo'],['zhangfei','julu','zhuo'],['dongzhuo','julu','wuwei','장각에게 패해 유비 삼형제가 구해 줌'],['caocao','xu','luoyang','기도위로 영천의 황건적 토벌'],['sunjian','wan','wu','성벽을 타고 올라 완성 탈환']],
+b:[['julu','광종 전투'],['wan','완성 탈환'],['xu','영천 전투']]},
+{y:'189–190년',t:'반동탁 연합군',k:'동탁의 집권',s:'영제가 죽고 궁중이 피로 물든 틈에 동탁이 서량군을 이끌고 낙양에 들어와 소제를 폐하고 헌제를 세운다. 여포는 양아버지 정원을 죽이고 적토마와 함께 동탁에게 간다. 조조가 진류에서 격문을 돌리자 원소를 맹주로 제후들이 산조에 모인다. 사수관에서 관우가 술이 식기 전에 화웅을 베고, 호뢰관에서는 유비 삼형제가 여포와 맞붙는다(삼영전여포).',
+o:{dong:'luoyang changan tongguan hulao',yuan:'nanpi',cao:'chenliu',ys:'wan',sun:'changsha',gsz:'yijing ji',tq:'xuzhou xiapi',lb:'xiangyang',lz:'chengdu',ma:'wuwei'},
+n:{lz:'유언·유장'},
+p:[['dongzhuo','luoyang','wuwei','소제를 폐하고 헌제를 세움'],['lubu','hulao','luoyang','정원을 죽이고 동탁의 양아들이 됨'],['yuanshao','suanzao','nanpi','제후 연합의 맹주'],['caocao','suanzao','chenliu','격문을 돌려 연합군을 일으킴'],['gongsunzan','suanzao','yijing'],['yuanshu','wan','','군량 담당, 손견을 견제'],['sunjian','hulao','changsha','연합군 선봉'],['liubei','hulao','pingyuan','삼영전여포'],['guanyu','hulao','pingyuan','술이 식기 전에 화웅을 벰'],['zhangfei','hulao','pingyuan','여포와 맞섬']],
+b:[['hulao','사수관·호뢰관 전투']]},
+{y:'191–192년',t:'장안 천도와 연환계',k:'군웅할거',s:'동탁은 낙양을 불태우고 헌제와 백성을 장안으로 끌고 간다. 폐허가 된 낙양 우물에서 옥새를 얻은 손견은 돌아가는 길에 유표와 싸우다 현산에서 전사한다. 원소는 기주를 차지하고 공손찬과 계교에서 맞붙는데, 이 싸움에서 조운이 처음 등장한다. 장안에서는 왕윤이 초선을 이용한 연환계로 여포와 동탁을 갈라놓고, 여포가 동탁을 찌른다(192).',
+o:{dong:'changan tongguan',yuan:'ye nanpi julu',gsz:'yijing ji zhuo pingyuan',cao:'puyang chenliu',ys:'wan',lb:'xiangyang jiangling',tq:'xuzhou xiapi',lz:'chengdu',zl:'hanzhong',ma:'wuwei'},
+p:[['dongzhuo','changan','luoyang','낙양을 불태우고 천도 → 192년 피살'],['lubu','changan','hulao','초선 때문에 동탁을 찌름'],['diaochan','changan','','연환계'],['sunjian','xiangyang','luoyang','옥새를 품고 돌아가다 현산에서 전사'],['liubiao','xiangyang','','형주목'],['yuanshao','ye','suanzao','한복을 밀어내고 기주를 차지'],['gongsunzan','julu','yijing','계교에서 원소와 대결'],['zhaoyun','julu','','공손찬 휘하로 첫 등장','gsz'],['liubei','pingyuan','hulao','평원상이 됨'],['guanyu','pingyuan','hulao'],['zhangfei','pingyuan','hulao'],['caocao','puyang','suanzao','청주 황건 무리를 거둬 청주병을 얻음']],
+b:[['changan','연환계 · 동탁 피살'],['xiangyang','현산 전투'],['julu','계교 전투']]},
+{y:'193–194년',t:'서주 쟁탈',k:'삼양서주',s:'조조의 아버지 조숭이 서주 땅에서 도겸의 부하에게 살해되자, 조조가 복수를 외치며 서주를 휩쓴다. 유비가 서주를 구하러 오고, 그 사이 여포가 진궁과 함께 비어 있는 연주를 기습해 복양에서 조조와 격전을 벌인다. 병든 도겸은 세 번이나 서주를 양보한 끝에 유비에게 서주를 맡기고 숨진다.',
+o:{dong:'changan tongguan',yuan:'ye nanpi julu',gsz:'yijing ji zhuo',cao:'juancheng chenliu',lubu:'puyang',liu:'xuzhou xiapi xiaopei',ys:'shouchun',lb:'xiangyang jiangling changsha',lz:'chengdu',zl:'hanzhong',ma:'wuwei'},
+n:{dong:'이각·곽사'},
+p:[['caocao','puyang','xuzhou','서주를 치다 연주가 위험해져 돌아옴'],['lubu','puyang','changan','진궁과 함께 연주 습격'],['taoqian','xuzhou','','숨지며 서주를 유비에게 맡김'],['liubei','xuzhou','pingyuan','서주목이 됨'],['guanyu','xuzhou','pingyuan'],['zhangfei','xuzhou','pingyuan'],['yuanshao','ye'],['yuanshu','shouchun','wan','수춘으로 옮김'],['sunce','shouchun','','원술 밑에서 때를 기다림'],['liubiao','xiangyang']],
+b:[['puyang','복양 전투'],['xuzhou','조조의 서주 침공']]},
+{y:'195–198년',t:'천자를 허도로',k:'여포의 최후',s:'장안을 탈출한 헌제를 조조가 맞아들여 허(허도)로 모신다. 이제 조조는 천자의 이름으로 제후를 부린다. 여포는 유비에게 몸을 맡겼다가 서주를 빼앗고, 유비는 소패로 밀려난다. 손책은 옥새를 원술에게 맡기고 군사를 빌려 강동을 평정한다. 조조는 완성에서 장수에게 기습당해 전위를 잃지만, 198년 유비와 함께 하비를 물에 잠기게 해 여포를 사로잡아 처형한다.',
+o:{cao:'xu luoyang chenliu juancheng puyang xuzhou xiaopei qiao',lubu:'xiapi',ys:'shouchun hefei',sun:'wu kuaiji jianye',yuan:'ye nanpi julu pingyuan beihai',gsz:'yijing ji zhuo',zx:'wan',lb:'xiangyang jiangling changsha',lz:'chengdu',zl:'hanzhong',ma:'wuwei jincheng'},
+p:[['caocao','xiapi','xu','196년 헌제를 허도로 모심'],['lubu','xiapi','puyang>xuzhou','서주를 빼앗았다가 백문루에서 처형'],['zhangliao','xiapi','','여포의 장수 → 조조에게 항복','lubu'],['liubei','xiapi','xuzhou>xiaopei','여포에게 서주를 뺏기고 조조와 손잡음'],['guanyu','xiapi','xiaopei'],['zhangfei','xiapi','xiaopei'],['sunce','wu','shouchun','군사를 빌려 강동 평정, 「소패왕」'],['zhouyu','wu','','손책의 의형제로 합류'],['yuanshu','shouchun','','197년 스스로 황제를 칭함'],['zhangxiu','wan','','조조를 기습, 전위 전사'],['yuanshao','ye'],['gongsunzan','yijing']],
+b:[['xiapi','하비 전투 · 여포 최후'],['wan','완성 전투']]},
+{y:'199–200년',t:'관도대전',k:'오관참장',s:'조조 곁에서 「천하의 영웅은 그대와 나뿐」이라는 말을 들은 유비는 서주로 빠져나갔다가 패해 원소에게 간다. 유비의 부인들을 지키던 관우는 잠시 조조에게 몸을 맡기고 백마에서 안량을 베어 은혜를 갚은 뒤, 다섯 관문을 돌파해 유비에게 돌아간다. 200년 관도에서 조조는 허유의 계책으로 오소의 군량을 불태워 원소의 대군을 무너뜨린다. 같은 해 강동의 손책이 자객에게 쓰러지고 19세 손권이 뒤를 잇는다.',
+o:{cao:'xu luoyang chenliu juancheng puyang xuzhou xiapi xiaopei qiao shouchun wan changan tongguan hulao',yuan:'ye nanpi julu pingyuan beihai ji zhuo yijing jinyang',sun:'wu kuaiji jianye chaisang',liu:'runan',lb:'xiangyang jiangling changsha xiakou',lz:'chengdu',zl:'hanzhong',ma:'wuwei jincheng',gsd:'xiangping'},
+p:[['caocao','guandu','xu','오소의 군량을 불태워 대승'],['yuanshao','guandu','ye','대군으로 남하했으나 대패'],['zhangliao','baima','','관우와 함께 백마 출전'],['guanyu','runan','xu>luoyang>hulao>baima','안량을 벤 뒤 오관참장, 유비와 재회'],['liubei','runan','xuzhou>ye','원소에게 의탁했다가 여남으로'],['zhangfei','runan','xuzhou','고성에서 관우와 재회'],['zhaoyun','runan','yijing','공손찬이 망한 뒤 유비에게'],['sunce','wu','','자객의 습격으로 사망'],['sunquan','wu','','19세에 강동을 이어받음'],['zhouyu','chaisang','wu']],
+b:[['guandu','관도대전'],['baima','백마 전투'],['wuchao','오소 군량 기습']]},
+{y:'201–207년',t:'삼고초려',k:'형주 의탁',s:'여남에서도 패한 유비는 형주의 유표에게 의탁해 신야에 머문다. 「와룡과 봉추 가운데 하나만 얻어도 천하를 얻는다」는 말을 들은 유비는 양양 근교 융중의 초가를 세 번 찾아가 제갈량을 맞이하고, 제갈량은 천하를 셋으로 나누는 계책을 내놓는다. 그 사이 조조는 원소의 아들들을 쫓아 업을 함락하고, 백랑산에서 오환을 깨뜨려 하북을 통일한다.',
+o:{cao:NC,liu:'xinye',lb:'xiangyang fancheng jiangling gongan changsha wuling lingling guiyang xiakou',sun:'wu kuaiji jianye chaisang',lz:'chengdu jiangzhou baidi',zl:'hanzhong',ma:'wuwei jincheng',gsd:'xiangping'},
+p:[['liubei','xinye','runan','유표에게 의탁'],['guanyu','xinye','runan'],['zhangfei','xinye','runan'],['zhaoyun','xinye','runan'],['zhuge','xinye','xiangyang','융중에서 삼고초려로 출사'],['liubiao','xiangyang'],['caocao','bailang','ye','원씨 형제를 쫓아 하북 통일'],['sunquan','wu'],['zhouyu','chaisang']],
+b:[['bailang','백랑산 전투'],['ye','업 함락'],['xinye','박망파 화공']]},
+{y:'208년',t:'적벽대전',k:'장판파',s:'유표가 죽고 아들 유종이 조조에게 항복한다. 대군에 쫓긴 유비는 따르는 백성과 함께 피난하다 장판에서 따라잡히고, 조운은 아두를 품고 적진을 홀로 돌파하며, 장비는 장판교 위에서 호통 한 번으로 조조군을 멈춰 세운다. 제갈량은 강동으로 건너가 손권과 주유를 설득해 동맹을 맺는다. 겨울, 적벽에서 황개의 거짓 항복과 동남풍을 탄 화공으로 조조의 수군이 불타고, 조조는 화용도로 달아나다 관우의 의리로 목숨을 건진다.',
+o:{cao:NC+' xiangyang fancheng xinye jiangling',liu:'xiakou',sun:'wu kuaiji jianye chaisang',lb:'changsha wuling lingling guiyang',lz:'chengdu jiangzhou baidi',zl:'hanzhong',ma:'wuwei jincheng',gsd:'xiangping'},
+n:{lb:'형주 남부(유표 옛 땅)'},
+p:[['caocao','chibi','xiangyang>jiangling','대군으로 남하 → 화공에 대패'],['liubei','xiakou','xinye>xiangyang>changban','백성과 피난, 유기에게 의지'],['zhaoyun','changban','xinye','아두를 품고 단기 돌파'],['zhangfei','changban','xinye','장판교의 호통'],['guanyu','huarong','xiakou','패주하는 조조를 놓아 줌'],['zhuge','chibi','xiakou>chaisang','손권 설득, 동남풍을 빎'],['zhouyu','chibi','chaisang','동맹군 총사령관'],['lusu','chibi','chaisang'],['sunquan','chaisang','wu','책상을 베며 결전을 선언']],
+b:[['changban','장판파 전투'],['chibi','적벽대전'],['huarong','화용도']]},
+{y:'209–211년',t:'형주 분할',k:'주유의 죽음',s:'주유가 조인과 1년 넘게 싸워 강릉(남군)을 빼앗는 사이, 유비는 형주 남쪽 무릉·장사·계양·영릉을 차지하고 장사에서 황충과 위연을 얻는다. 손권은 누이를 유비에게 시집보내고 노숙의 권유로 남군을 빌려준다. 익주를 노리던 주유는 파구에서 병으로 숨진다. 211년 마초와 한수가 동관에서 조조에게 맞서지만 이간계에 걸려 무너진다.',
+o:{cao:NC+' xiangyang fancheng xinye tongguan',sun:'wu kuaiji jianye chaisang baqiu',liu:'jiangling gongan xiakou changsha wuling lingling guiyang',lz:'chengdu jiangzhou baidi luocheng fu jiameng langzhong',zl:'hanzhong yangping',ma:'wuwei jincheng tianshui',gsd:'xiangping'},
+p:[['liubei','gongan','xiakou','손부인과 혼인, 남군을 빌림'],['zhuge','lingling','chibi','형주 남부를 다스림'],['pangtong','gongan','','봉추, 유비에게 합류'],['guanyu','changsha','huarong','황충과 대결'],['huangzhong','changsha','','관우와 겨룬 뒤 유비에게'],['weiyan','changsha','','성문을 열고 유비에게'],['zhaoyun','guiyang','changban','계양을 얻음'],['zhangfei','wuling','changban','무릉을 얻음'],['zhouyu','baqiu','chibi>jiangling','남군을 얻은 뒤 병사'],['lusu','baqiu','chibi','주유의 뒤를 이음'],['sunquan','jianye','chaisang','말릉으로 옮겨 건업이라 부름'],['caocao','tongguan','ye','이간계로 마초·한수를 갈라놓음'],['machao','tongguan','wuwei','아버지의 원수를 갚으려 봉기'],['mateng','xu','','허도에서 조조에게 죽음']],
+b:[['jiangling','남군 공방전'],['changsha','장사 공략'],['tongguan','동관 전투']]},
+{y:'211–214년',t:'유비의 입촉',k:'낙봉파',s:'장로가 두려운 익주목 유장은 유비를 불러들인다. 유비는 관우에게 형주를 맡기고 방통·황충·위연과 촉으로 들어가 부성에서 유장을 만난 뒤 가맹관에 머문다. 212년 유장과 갈라선 유비는 남쪽으로 진격하지만, 낙성 포위 중 방통이 낙봉파에서 화살에 맞아 쓰러진다. 제갈량·장비·조운이 장강을 거슬러 올라와 합류하고, 장비는 노장 엄안을 의로 항복시킨다. 마초까지 귀순하자 214년 유장이 성도를 열고 항복한다.',
+o:{cao:WEI,sun:'wu kuaiji jianye chaisang baqiu ruxu',liu:'jiangling gongan xiakou changsha wuling lingling guiyang '+SHU.replace('hanzhong yangping ',''),zl:'hanzhong yangping',gsd:'xiangping'},
+p:[['liubei','chengdu','gongan>baidi>jiangzhou>fu>jiameng>luocheng','유장의 초청으로 입촉 → 성도 접수'],['pangtong','luocheng','gongan>fu','낙봉파에서 전사'],['huangzhong','luocheng','changsha'],['weiyan','luocheng','changsha'],['zhuge','chengdu','lingling>jiangling>baidi>jiangzhou','장강을 거슬러 합류'],['zhangfei','jiangzhou','wuling>baidi','노장 엄안을 항복시킴'],['zhaoyun','chengdu','guiyang>baidi>jiangzhou'],['machao','chengdu','tongguan>hanzhong>jiameng','장로에게 갔다가 유비에게 귀순','liu'],['liuzhang','chengdu','','성문을 열고 항복'],['guanyu','jiangling','changsha','홀로 형주를 지킴'],['zhanglu','hanzhong'],['caocao','ye','tongguan','213년 위공이 됨'],['sunquan','jianye'],['lumeng','ruxu','','유수구에 요새를 쌓아 조조를 막음']],
+b:[['luocheng','낙성 포위 · 낙봉파'],['jiameng','가맹관 전투'],['chengdu','성도 항복'],['ruxu','유수구 전투']]},
+{y:'215년',t:'합비와 한중',k:'단도부회',s:'형주를 돌려달라는 손권과 유비가 맞서다 상강을 경계로 형주를 나눈다. 담판 자리에 관우는 칼 한 자루만 들고 나간다(단도부회). 조조는 양평관을 깨뜨리고 장로의 항복을 받아 한중을 차지한다. 같은 해 손권이 10만 대군으로 합비를 치지만, 장료가 800 결사대로 본진에 뛰어들어 소요진에서 손권은 간신히 목숨을 건진다.',
+o:{cao:WEI+' qishan hanzhong yangping',sun:'wu kuaiji jianye chaisang baqiu ruxu xiakou changsha guiyang',liu:'jiangling gongan wuling lingling chengdu luocheng fu jiameng jiangzhou baidi langzhong jiange',gsd:'xiangping'},
+p:[['caocao','hanzhong','ye>changan>chencang>yangping','장로의 항복을 받음'],['zhanglu','hanzhong','','조조에게 항복','cao'],['xiahouyuan','hanzhong','changan','한중 수비'],['zhangliao','hefei','','800 결사대로 돌격'],['sunquan','hefei','jianye','소요진에서 간신히 탈출'],['lumeng','changsha','ruxu','장사·계양 접수'],['lusu','yiyang','baqiu','형주 반환 담판'],['guanyu','yiyang','jiangling','칼 한 자루 들고 단도부회'],['liubei','gongan','chengdu','상강을 경계로 형주를 나눔'],['zhuge','chengdu'],['zhangfei','langzhong','jiangzhou','탕거에서 장합을 격파']],
+b:[['hefei','합비 전투(소요진)'],['yangping','양평관 전투'],['yiyang','단도부회']]},
+{y:'217–219년',t:'한중 쟁탈과 관우의 최후',k:'정군산 · 맥성',s:'유비가 한중으로 진격하고, 법정의 계책으로 황충이 정군산에서 하후연을 벤다. 조조가 직접 왔지만 「계륵」이라는 말을 남기고 물러나고, 유비는 한중왕에 오른다. 형주의 관우는 북상해 번성을 포위하고 불어난 강물로 우금을 사로잡는다. 그러나 여몽이 흰옷 입은 상인으로 위장해 강릉과 공안을 기습하고(백의도강), 돌아갈 곳을 잃은 관우는 맥성에서 사로잡혀 최후를 맞는다.',
+o:{cao:WEI+' qishan',liu:SHU,sun:WU.replace('wuchang ','')+' maicheng',gsd:'xiangping'},
+p:[['liubei','hanzhong','chengdu>jiameng>yangping','한중왕에 오름'],['huangzhong','dingjun','chengdu','하후연을 벰'],['xiahouyuan','dingjun','hanzhong','전사'],['caocao','yangping','changan','「계륵」을 남기고 철수'],['zhaoyun','hanzhong','chengdu','공성계로 조조군 격퇴'],['weiyan','hanzhong','luocheng','한중 태수로 발탁'],['zhangfei','langzhong'],['zhuge','chengdu'],['guanyu','maicheng','jiangling>fancheng','번성 수공 → 형주를 잃고 최후'],['lumeng','jiangling','changsha','백의도강'],['luxun','yiling','wu','이릉 일대 점령'],['sunquan','gongan','jianye'],['caopi','ye']],
+b:[['dingjun','정군산 전투'],['fancheng','번성 전투'],['jiangling','백의도강'],['maicheng','관우의 최후']]},
+{y:'220–223년',t:'삼국 정립과 이릉대전',k:'백제성 탁고',s:'220년 조조가 죽고 조비가 헌제에게서 자리를 물려받아 위를 세우며 한나라가 끝난다. 221년 유비도 성도에서 황제에 올라 촉한을 세우고, 관우의 원수를 갚으러 동쪽으로 나선다. 출정 직전 장비가 부하들에게 살해되고, 이릉에서는 육손이 700리에 늘어선 촉군 진영을 불태운다. 백제성으로 물러난 유비는 제갈량에게 아들 유선을 부탁하고 숨을 거둔다.',
+o:{cao:WEI+' qishan jieting',liu:SHU+' dingjun yinping',sun:WU+' maicheng yiyang',meng:'nanzhong',gsd:'xiangping'},
+n:{cao:'위',liu:'촉한',sun:'오'},
+p:[['caopi','luoyang','ye','위 황제 즉위, 낙양으로'],['simayi','luoyang','xu'],['liubei','baidi','chengdu>jiangzhou>yiling','촉한 황제 → 이릉 대패 → 백제성 탁고'],['zhuge','baidi','chengdu','유선을 부탁받음'],['liushan','chengdu','','223년 2대 황제'],['zhangfei','langzhong','','출정 직전 부하에게 피살'],['zhaoyun','jiangzhou','hanzhong','동정에 반대, 후방을 지킴'],['luxun','yiling','','촉군 진영을 화공으로 격파'],['sunquan','wuchang','gongan','무창으로 도읍을 옮김']],
+b:[['yiling','이릉대전'],['baidi','백제성 탁고']]},
+{y:'225년',t:'남만 정벌',k:'칠종칠금',s:'유비가 죽자 남중의 호족들이 반란을 일으키고, 남만왕 맹획이 그 중심에 선다. 제갈량은 몸소 군사를 이끌고 한여름에 독기 서린 노수를 건넌다. 맹획을 일곱 번 사로잡고 일곱 번 풀어 주자 맹획은 마침내 진심으로 복종한다. 남쪽이 안정되자 북벌을 위한 물자와 병력이 마련된다. 같은 해 조비는 광릉까지 내려왔다가 장강의 거센 물결을 보고 돌아간다.',
+o:{cao:WEI+' qishan jieting',liu:SHU+' dingjun yinping',sun:WU+' maicheng yiyang',meng:'nanzhong',gsd:'xiangping'},
+n:{cao:'위',liu:'촉한',sun:'오'},
+p:[['zhuge','lushui','chengdu','한여름에 노수를 건넘'],['weiyan','lushui','hanzhong'],['menghuo','nanzhong','','일곱 번 잡혔다 풀려남'],['liushan','chengdu'],['caopi','guangling','luoyang','장강을 보고 철수'],['sunquan','wuchang'],['simayi','xu']],
+b:[['lushui','노수 도하'],['nanzhong','칠종칠금']]},
+{y:'228–234년',t:'제갈량의 북벌',k:'오장원',s:'제갈량은 출사표를 올리고 한중을 기지로 북쪽을 친다. 첫 출진에서 천수의 강유를 얻지만, 가정을 지키던 마속이 산 위에 진을 쳤다가 크게 져서 물러난다(읍참마속). 진창은 학소에게 막히고, 사마의는 싸우지 않고 버티는 지구전으로 맞선다. 234년 오장원에서 대치하던 제갈량은 진중에서 숨을 거둔다. 그 사이 229년 손권은 황제에 올라 건업으로 도읍을 옮긴다.',
+o:{cao:WEI+' qishan jieting wuzhang',liu:SHU+' dingjun yinping nanzhong',sun:WU+' maicheng yiyang',gsd:'xiangping'},
+n:{cao:'위',liu:'촉한',sun:'오'},
+p:[['zhuge','wuzhang','chengdu>hanzhong>qishan','다섯 차례 북벌, 오장원에서 병사'],['jiangwei','wuzhang','tianshui','228년 귀순, 제갈량의 후계자로'],['weiyan','wuzhang','hanzhong'],['simayi','wuzhang','luoyang','지구전 — 「죽은 제갈이 산 중달을 쫓다」'],['zhaoyun','hanzhong','','229년 세상을 떠남'],['liushan','chengdu'],['sunquan','jianye','wuchang','229년 황제 즉위'],['luxun','wuchang','','석정에서 위군을 격파']],
+b:[['jieting','가정 전투'],['qishan','기산 출진'],['chencang','진창 공방'],['wuzhang','오장원']]},
+{y:'263–280년',t:'삼국 통일',k:'촉·오의 멸망',s:'제갈량의 뒤를 이은 강유가 여러 번 북벌하지만 나라의 힘만 줄어든다. 263년 위의 종회가 검각에서 강유에게 막히자, 등애가 음평의 험한 산길을 넘어 성도 앞에 나타나고 유선이 항복해 촉한이 멸망한다. 265년 사마의의 손자 사마염이 위를 이어받아 진(晉)을 세우고, 280년 진의 대군이 장강을 따라 내려가 건업을 함락한다. 손호가 항복하며 삼국시대가 막을 내린다.',
+o:{jin:WEI+' qishan jieting wuzhang xiangping '+SHU+' dingjun yinping nanzhong',sun:WU+' maicheng yiyang'},
+n:{cao:'위',liu:'촉한',sun:'오'},
+p:[['jiangwei','jiange','wuzhang','검각에서 종회를 막음'],['zhonghui','jiange','changan','촉 정벌군 총대장'],['dengai','chengdu','tianshui>yinping','음평 샛길로 성도 기습'],['liushan','chengdu','','263년 항복'],['simayan','luoyang','','265년 진 건국'],['sunhao','jianye','','280년 진에 항복']],
+b:[['jiange','검각 대치'],['yinping','음평 샛길'],['chengdu','촉 멸망'],['jianye','오 멸망']]}];
+ST.forEach(s=>{s.own={};for(const f in s.o)s.o[f].split(' ').forEach(id=>{if(PI[id])s.own[id]=f});s.at={};s.p.forEach(e=>{(s.at[e[1]]=s.at[e[1]]||[]).push(e[0])});s.bi={};s.b.forEach(b=>s.bi[b[0]]=b[1])});
+const fname=(s,f)=>(s.n&&s.n[f])||F[f][0];
+
+const svg=document.getElementById('map');
+const along=(ps,step)=>{const out=[];let acc=step/2;for(let i=0;i<ps.length-1;i++){const[a,b]=[ps[i],ps[i+1]];const L=Math.hypot(b[0]-a[0],b[1]-a[1]);while(acc<L){const t=acc/L;out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);acc+=step}acc-=L}return out};
+/* ---------- 지형 음영(캔버스로 그린 입체 지형) ---------- */
+const sig=x=>1/(1+Math.exp(-x)),gs=(lo,la,cx,cy,sx,sy)=>Math.exp(-(((lo-cx)/sx)**2+((la-cy)/sy)**2)/2);
+const RA={'태항산':.62,'진령':.8,'대파산':.5,'연산':.45,'음산':.4,'기련산':.62,'육반산':.45,'민산':.72,'무릉산':.42,'대별산':.34,'남령':.38,'무이산':.4,'태산':.3,'횡단산맥':.6};
+const hash=(i,j)=>{const x=Math.sin(i*127.1+j*311.7)*43758.5453;return x-Math.floor(x)};
+const vn=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);return hash(i,j)*(1-u)*(1-v)+hash(i+1,j)*u*(1-v)+hash(i,j+1)*(1-u)*v+hash(i+1,j+1)*u*v};
+const base=(lo,la)=>{let b=0;
+b+=.5*sig((103.4-lo)/.9)*sig((37.4-la)/.8);
+b+=.2*sig((101.2-lo)/1.5)*sig((la-37.4)/.6);
+b+=.34*gs(lo,la,104.6,26.2,3.2,2.2);
+b+=.3*gs(lo,la,109.2,36.4,3.2,1.8);
+b+=.22*gs(lo,la,112.2,38,1.4,2.2);
+b+=.26*sig((la-41.3)/.7)*sig((lo-100)/2);
+b+=.12*gs(lo,la,114.6,26,3.4,2.4);
+b+=.1*gs(lo,la,119.5,28.5,2,2.4);
+b-=.28*gs(lo,la,105.2,30.6,1.7,1.3);
+b-=.12*gs(lo,la,107.3,33,1.2,.5);
+b-=.12*gs(lo,la,115.6,35.4,2.6,2.2);
+b-=.1*gs(lo,la,113.2,30.4,2.2,1.2);
+return b};
+const RAMP=[[0,[142,184,104]],[.12,[170,198,112]],[.26,[206,198,124]],[.42,[184,150,98]],[.62,[142,114,80]],[.82,[190,182,168]],[1,[238,236,230]]];
+const ramp=h=>{for(let i=1;i<RAMP.length;i++)if(h<=RAMP[i][0]){const[a,A]=RAMP[i-1],[b,B]=RAMP[i],t=(h-a)/(b-a);return A.map((v,k)=>v+(B[k]-v)*t)}return RAMP[RAMP.length-1][1]};
+function reliefURL(){
+const S=1.5,gw=Math.ceil(W/S)+1,gh=Math.ceil(H/S)+1,KX=K*C,rg=new Float32Array(gw*gh),hm=new Float32Array(gw*gh);
+MTN.forEach(m=>{const a=RA[m[0]]||.4,sg=m[0]==='태산'?.22:.42;along(m[1].map(P),4).forEach(q=>{const cx=q[0]/S,cy=q[1]/S,rx=Math.ceil(3*sg*KX/S),ry=Math.ceil(3*sg*K/S);for(let j=Math.max(0,Math.floor(cy)-ry);j<=Math.min(gh-1,Math.floor(cy)+ry);j++)for(let i=Math.max(0,Math.floor(cx)-rx);i<=Math.min(gw-1,Math.floor(cx)+rx);i++){const dx=(i-cx)*S/(sg*KX),dy=(j-cy)*S/(sg*K);rg[j*gw+i]+=a*.12*Math.exp(-(dx*dx+dy*dy)/2)}})});
+for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const x=i*S,y=j*S,lo=96+x/KX,la=42.5-y/K;let h=base(lo,la)+rg[j*gw+i];const n=vn(x/26,y/26)*.5+vn(x/10,y/10)*.3+vn(x/4,y/4)*.2-.5;h+=n*.22*(.2+Math.min(1,Math.max(0,h)));hm[j*gw+i]=Math.min(1,Math.max(0,h))}
+const cv=document.createElement('canvas');cv.width=gw;cv.height=gh;const cx=cv.getContext('2d'),im=cx.createImageData(gw,gh),d=im.data;
+for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const k=j*gw+i,h=hm[k],x=i*S,y=j*S,lo=96+x/KX,la=42.5-y/K;
+const dzx=hm[j*gw+Math.min(gw-1,i+1)]-hm[j*gw+Math.max(0,i-1)],dzy=hm[Math.min(gh-1,j+1)*gw+i]-hm[Math.max(0,j-1)*gw+i];
+const nx=-dzx*16,ny=-dzy*16,len=Math.hypot(nx,ny,1),sh=((-.6*nx)+(-.6*ny)+.52)/(len*.995)-.523;
+let c=ramp(h);
+const ar=Math.max(sig((la-40.4)/.6)*sig((113-lo)/2),sig((la-36.2)/.7)*sig((102.4-lo)/1)),lush=sig((31.5-la)/1.2)*Math.max(0,1-h*2.2);
+c=c.map((v,q)=>v+([226,200,142][q]-v)*ar*.6*Math.max(0,1-h*1.1));
+c=c.map((v,q)=>v+([100,152,88][q]-v)*lush*.4);
+const f=1+sh*2.1;d[k*4]=Math.min(255,c[0]*f);d[k*4+1]=Math.min(255,c[1]*f);d[k*4+2]=Math.min(255,c[2]*f);d[k*4+3]=255}
+cx.putImageData(im,0,0);return cv.toDataURL('image/jpeg',.9)}
+
+/* ---------- 정적 지도 그리기 ---------- */
+let g='';
+const PC={sili:'#b08ad6',ji:'#f1d25e',you:'#7fbbea',bing:'#c3c880',qing:'#7ccf90',yan:'#f08ea0',yu:'#f4bc5c',xu:'#78d8c0',yang:'#e8786c',jing:'#add962',yi:'#8399ee',liang:'#f0b080',jiao:'#d98fc4'};
+const polyAll=PROV.map(p=>poly(p[4])).join('');
+g+=`<defs><clipPath id="landc"><path clip-rule="evenodd" d="M-50,-50H${W+50}V${H+50}H-50Z ${poly(SEA)} ${poly(TW)}"/></clipPath>
+<filter id="blur" filterUnits="userSpaceOnUse" x="-100" y="-100" width="${W+200}" height="${H+200}"><feGaussianBlur stdDeviation="16"/></filter>
+<filter id="soft" filterUnits="userSpaceOnUse" x="-100" y="-100" width="${W+200}" height="${H+200}"><feGaussianBlur stdDeviation="6"/></filter>
+<linearGradient id="seag" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${H}"><stop offset="0" stop-color="#1b3a46"/><stop offset="1" stop-color="#2b5a64"/></linearGradient>
+<pattern id="wave" width="44" height="22" patternUnits="userSpaceOnUse"><path d="M2,14 q9,-7 18,0 M24,5 q9,-7 18,0" fill="none" stroke="#6fb4b8" stroke-width="1"/></pattern>
+<g id="mt"><path d="M-8,5 L-1,-8 L3,-2 L6,-5 L11,5Z" fill="#8f7b50"/><path d="M-1,-8 L3,-2 L0,5 L-8,5Z" fill="#b8a374"/><path d="M-1,-8 L1.5,-4.4 L-1,-3.2 L-3.2,-4.4Z" fill="#f6f1e2"/><path d="M-8,5 L-1,-8 L3,-2 L6,-5 L11,5" fill="none" stroke="#4a3f29" stroke-width="1" stroke-linejoin="round"/></g></defs>`;
+g+=`<rect x="-2000" y="-2000" width="${W+4000}" height="${H+4000}" fill="url(#seag)"/><rect x="-2000" y="-2000" width="${W+4000}" height="${H+4000}" fill="url(#wave)" opacity=".38"/>`;
+g+=`<path d="${poly(SEA)} ${poly(TW)}" fill="none" stroke="#8fe0dc" stroke-width="26" stroke-opacity=".3" stroke-linejoin="round" filter="url(#soft)"/><path d="${poly(SEA)} ${poly(TW)}" fill="none" stroke="#b9f0e8" stroke-width="7" stroke-opacity=".35" stroke-linejoin="round"/>`;
+g+=`<path d="M-50,-50H${W+50}V${H+50}H-50Z ${poly(SEA)} ${poly(TW)}" fill-rule="evenodd" fill="#c9c3a4"/>`;
+let RU='';try{RU=reliefURL()}catch(e){}
+g+=`<g id="grelief" clip-path="url(#landc)" pointer-events="none">${RU?`<image href="${RU}" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="none"/>`:''}</g>`;
+g+=`<g id="gprov" clip-path="url(#landc)"><rect x="-50" y="-50" width="${W+100}" height="${H+100}" fill="#cfc8a8" opacity=".42" pointer-events="none"/>${PROV.map(p=>`<path data-prov="${p[0]}" d="${poly(p[4])}" fill="${PC[p[0]]}" fill-opacity=".46"/>`).join('')}</g>`;
+g+=`<g id="gterr" clip-path="url(#landc)" pointer-events="none"><g id="terr" filter="url(#blur)" opacity=".5"></g></g>`;
+g+=`<g id="gbord" clip-path="url(#landc)" pointer-events="none" fill="none" stroke-linejoin="round"><path d="${polyAll}" stroke="#fffdf2" stroke-opacity=".92" stroke-width="7.5" vector-effect="non-scaling-stroke"/><path d="${polyAll}" stroke="#14110c" stroke-width="2.8" vector-effect="non-scaling-stroke"/></g>`;
+g+=`<g id="gmtn" pointer-events="none">${MTN.map(m=>along(m[1].map(P),19).map((q,i)=>`<use href="#mt" transform="translate(${q[0].toFixed(1)},${(q[1]+(i%2?3:-3)).toFixed(1)}) scale(${i%3?0.8:1.05})"/>`).join('')).join('')}</g>`;
+g+=`<g id="griv" pointer-events="none">${LAKE.map(l=>{const c=P([l[1],l[2]]);return`<ellipse cx="${c[0]}" cy="${c[1]}" rx="${(l[3]*K*C).toFixed(1)}" ry="${(l[4]*K).toFixed(1)}" fill="#6fb0cc" stroke="#235f84" stroke-width="1.2"/>`}).join('')}${RIV.map(r=>`<path d="${cr(r[2].map(P))}" fill="none" stroke="#2d7fae" stroke-width="${r[1]+.4}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</g>`;
+g+=`<path d="${poly(SEA)} ${poly(TW)}" fill="none" stroke="#173138" stroke-width="1.8" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+const OUT=[['북방 초원',[107.5,41.9]],['서역',[98.4,41.7]],['서강·티베트',[99.3,32]]];
+g+=`<g id="gprovl" pointer-events="none">${PROV.map(p=>{const c=P(p[3]);return`<g transform="translate(${c})"><g class="sc"><text class="pv">${p[1]}<tspan class="h" x="0" dy="19">${p[2]}</tspan></text></g></g>`}).join('')}${OUT.map(o=>`<g transform="translate(${P(o[1])})"><g class="sc"><text class="ol" text-anchor="middle">${o[0]}</text></g></g>`).join('')}</g>`;
+g+=`<g id="gterl" pointer-events="none">${RIV.map(r=>{const c=P(r[3]);return`<g transform="translate(${c})"><g class="sc"><text class="rl" text-anchor="middle">${r[0]}</text></g></g>`}).join('')}${LAKE.map(l=>{const c=P([l[1],l[2]]);return`<g transform="translate(${c})"><g class="sc"><text class="rl" text-anchor="middle" dy="4">${l[0]}</text></g></g>`}).join('')}${MTN.map(m=>{const c=P(m[2]);return`<g transform="translate(${c})"><g class="sc"><text class="ml" text-anchor="middle">${m[0]}</text></g></g>`}).join('')}</g>`;
+g+=`<g id="groute" pointer-events="none"></g><g id="gbat" pointer-events="none"></g><g id="gcity"></g><g id="gjr" pointer-events="none"></g><g id="gtok"></g>`;
+
+svg.innerHTML=g;
+const lpos={l:[-9,4,'end'],r:[9,4,'start'],t:[0,-10,'middle'],b:[0,18,'middle']};
+const CA='M-9,7V-4H-7.5V-6.5H-6V-4H-4.5V-6.5H-3V-4H-1.5V-9H1.5V-4H3V-6.5H4.5V-4H6V-6.5H7.5V-4H9V7Z';
+const mk=p=>p.k==='p'?`<path class="mk" d="M-6,5V-2H6V5M-7.5,-2H7.5M-4,-5H4" fill="none" stroke="#2a241c" stroke-width="2"/>`:p.k==='s'?`<path class="mk" d="M0,-4L4,0L0,4L-4,0Z" fill="#fff8e6" stroke="#2a241c" stroke-width="1.4"/>`:`<path class="mk" d="${CA}" transform="scale(${p.t===1?1:.7})" stroke="#2a241c" stroke-width="${p.t===1?1.4:1.8}" stroke-linejoin="round"/><path d="M-2,7V3.2Q0,0.6 2,3.2V7Z" fill="#2a241c" transform="scale(${p.t===1?1:.7})" pointer-events="none"/>`;
+document.getElementById('gcity').innerHTML=Object.values(PI).map(p=>{const[lx,ly,a]=lpos[p.lp];return`<g class="ct t${p.t} ${p.k}" data-city="${p.id}" transform="translate(${p.xy})"><g class="sc"><circle r="14" fill="transparent"/>${mk(p)}<text class="lab ${p.t===2?'mini':''}" x="${lx}" y="${ly}" text-anchor="${a}">${p.ko}</text></g></g>`}).join('');
+
+/* ---------- 상태 ---------- */
+let si=0,selC=null,vb={x:0,y:0,w:W,h:H};
+const LY=[['terr','세력'],['tok','인물'],['route','이동'],['city','성'],['prov','주 경계'],['ter','지형']];
+let on={city:1,terr:1,tok:1,route:1,prov:1,ter:1};
+try{const sv=JSON.parse(localStorage.getItem('sgmap')||'{}');if(sv.si>=0&&sv.si<ST.length)si=sv.si;if(sv.on)on=Object.assign(on,sv.on)}catch(e){}
+const save=()=>{try{localStorage.setItem('sgmap',JSON.stringify({si,on}))}catch(e){}};
+const col=f=>F[f]?F[f][1]:'#888';
+const cf=(s,e)=>e[4]||CI[e[0]].f;
+const lay=n=>{const cols=n<=3?n:Math.ceil(n/2),rows=Math.ceil(n/cols);return{pos:[...Array(n)].map((_,i)=>[((i%cols)-(cols-1)/2)*36,(Math.floor(i/cols)-(rows-1)/2)*44-4]),hw:cols*18,hh:rows*22}};
+
+/* ---------- 단계 그리기 ---------- */
+function drawStage(){
+const s=ST[si];
+document.getElementById('terr').innerHTML=Object.entries(s.own).filter(([id])=>PI[id].k!=='s').map(([id,f])=>`<circle cx="${PI[id].xy[0]}" cy="${PI[id].xy[1]}" r="${PI[id].t===1?60:46}" fill="${col(f)}"/>`).join('');
+document.querySelectorAll('.ct').forEach(el=>{const id=el.dataset.city,f=s.own[id],m=el.querySelector('.mk');if(PI[id].k!=='p')m.setAttribute('fill',f?col(f):'#f4f1e6');el.classList.toggle('act',!!(s.at[id]||s.bi[id]));const t=el.querySelector('.lab'),L=s.at[id]?lay(s.at[id].length):null;if(L){t.setAttribute('x',0);t.setAttribute('y',-L.hh-8);t.setAttribute('text-anchor','middle')}else{const[lx,ly,a]=lpos[PI[id].lp];t.setAttribute('x',lx);t.setAttribute('y',ly);t.setAttribute('text-anchor',a)}});
+document.getElementById('gbat').innerHTML=s.b.map(([id,nm])=>{const L=s.at[id]?lay(s.at[id].length):{hw:8,hh:8};const r=Math.max(L.hw,L.hh)+10;return`<g transform="translate(${PI[id].xy})"><g class="sc"><circle class="bt-r" r="${r}"/><text class="bt-l" y="${r+16}">⚔ ${nm}</text></g></g>`}).join('');
+drawTokens();drawRoutes();drawJourney();side();strip();legend();save();
+if(!selC){const xs=[];s.p.forEach(e=>{xs.push(PI[e[1]].xy);if(e[2])e[2].split('>').forEach(id=>xs.push(PI[id].xy))});s.b.forEach(b=>xs.push(PI[b[0]].xy));if(xs.length)fitTo(xs)}
+}
+function drawTokens(){
+const s=ST[si],gt=document.getElementById('gtok'),seen=new Set();
+for(const id in s.at){const L=lay(s.at[id].length);s.at[id].forEach((cid,i)=>{seen.add(cid);const e=s.p.find(q=>q[0]===cid),c=CI[cid];let el=gt.querySelector(`[data-char="${cid}"]`);const tgt=PI[id].xy;if(!el){el=document.createElementNS('http://www.w3.org/2000/svg','g');el.setAttribute('class','tk');el.dataset.char=cid;el.innerHTML=`<g class="sc"><g class="off"><circle class="b" r="14"/><text class="hz">${c.hz}</text><text class="nm" y="27">${c.ko}</text></g></g>`;const fr=e[2]?PI[e[2].split('>')[0]].xy:tgt;el.style.transform=`translate(${fr[0]}px,${fr[1]}px)`;el.style.opacity=0;gt.appendChild(el);el.getBoundingClientRect()}el.querySelector('circle').setAttribute('fill',col(cf(s,e)));el.style.opacity='';el.style.transform=`translate(${tgt[0]}px,${tgt[1]}px)`;el.querySelector('.off').style.transform=`translate(${L.pos[i][0]}px,${L.pos[i][1]}px)`;el.classList.toggle('on',cid===selC)})}
+gt.querySelectorAll('.tk').forEach(el=>{if(!seen.has(el.dataset.char)){el.style.opacity=0;setTimeout(()=>{if(el.style.opacity==='0')el.remove()},500)}});
+svg.classList.toggle('sel',!!selC);
+}
+const u=()=>vb.w/svg.clientWidth>vb.h/svg.clientHeight?vb.w/svg.clientWidth:vb.h/svg.clientHeight;
+function curve(pts,sh){let d='M'+pts[0];for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1;let e=b;if(i===pts.length-1&&sh){const k=Math.max(0,(L-sh)/L);e=[a[0]+dx*k,a[1]+dy*k]}const m=[(a[0]+e[0])/2-dy*.14,(a[1]+e[1])/2+dx*.14];d+=` Q${m[0].toFixed(1)},${m[1].toFixed(1)} ${e[0].toFixed(1)},${e[1].toFixed(1)}`;pts[i]=i===pts.length-1?e:pts[i];pts.ctrl=m}return d}
+function drawRoutes(){
+const s=ST[si],uu=u();
+document.getElementById('groute').innerHTML=s.p.filter(e=>e[2]).map(e=>{const pts=[...e[2].split('>'),e[1]].map(id=>PI[id].xy.slice());const c=col(cf(s,e));const d=curve(pts,26*uu);const end=pts[pts.length-1],m=pts.ctrl,ang=Math.atan2(end[1]-m[1],end[0]-m[0])*180/Math.PI;const dim=selC&&selC!==e[0]?' opacity=".15"':'';return`<g${dim}><path class="rt" d="${d}" stroke="${c}" vector-effect="non-scaling-stroke"/><g transform="translate(${end}) rotate(${ang.toFixed(1)})"><g class="sc"><path d="M2,0 L-9,-6 L-6,0 L-9,6Z" fill="${c}"/></g></g></g>`}).join('');
+}
+function journey(cid){return ST.map((s,i)=>{const e=s.p.find(q=>q[0]===cid);return e?{i,pl:e[1],e}:null}).filter(Boolean)}
+function drawJourney(){
+const gj=document.getElementById('gjr');if(!selC){gj.innerHTML='';return}
+const J=journey(selC),c=col(CI[selC].f),pts=[];J.forEach(j=>{if(j.e[2])j.e[2].split('>').forEach(id=>{if(!pts.length||pts[pts.length-1]!==id)pts.push(id)});if(pts[pts.length-1]!==j.pl)pts.push(j.pl)});
+const byPl={};J.forEach(j=>(byPl[j.pl]=byPl[j.pl]||[]).push(j.i+1));
+gj.innerHTML=(pts.length>1?`<path d="${cr(pts.map(id=>PI[id].xy))}" fill="none" stroke="${c}" stroke-width="4" stroke-opacity=".55" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`:'')+Object.entries(byPl).map(([id,ns])=>{const t=ns.join('·'),w=8+t.length*7;return`<g transform="translate(${PI[id].xy})"><g class="sc"><rect x="${-w/2}" y="-42" width="${w}" height="18" rx="9" fill="${c}" stroke="#fff8e6" stroke-width="1.5"/><text y="-29" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="700">${t}</text></g></g>`}).join('');
+}
+
+/* ---------- 옆 패널 ---------- */
+const sideEl=document.getElementById('side');
+const tokH=(cid,f)=>`<span class="tok" style="background:${col(f)}">${CI[cid].hz}</span>`;
+function side(){
+const s=ST[si];sideEl.scrollTop=0;
+if(selC){const c=CI[selC],J=journey(selC),pic=getPic(selC),st=SS[selC],tot=st?st.reduce((a,b)=>a+b,0):0;
+const stH=st?`<div class="stats"><div class="hd"><span>능력치</span><span>삼국지 14 PUK 기준</span></div>${SK.map((k,i)=>`<div class="sr"><span>${k}</span><span class="bar"><i style="width:${st[i]}%;background:${tier(st[i])}"></i></span><b style="color:${tier(st[i])}">${st[i]}</b></div>`).join('')}<div class="tot"><span>합계</span><b>${tot}</b></div>${SN[selC]?`<p class="nt2">${SN[selC]}</p>`:''}</div>`:`<div class="stats"><div class="hd"><span>능력치</span></div><p class="nt2" style="margin:0">이 인물의 능력치는 공개 자료에서 확인하지 못해 비워 두었어요.</p></div>`;
+sideEl.innerHTML=`<button class="back" id="bk">← ${si+1}단계로 돌아가기</button><div class="pf"><div class="pic">${pic?`<img alt="${c.ko}" src="${pic}">`:portrait(selC)}</div><div><h2 style="margin:0">${c.ko}</h2><div class="kick" style="margin:0">${F[c.f][0]} · ${c.hz}</div><div class="pbt"><label class="pbtn">내 사진 넣기<input id="pup" type="file" accept="image/*" aria-label="${c.ko} 사진 고르기"></label>${pic?'<button class="pbtn" id="pclr">되돌리기</button>':''}</div></div></div>${stH}<p class="sum">${c.bio}</p><h3>이야기 속 행적 (단계를 누르면 이동)</h3><ul class="jr">${J.map(j=>`<li data-go="${j.i}" class="${j.i===si?'cur':''}"><span class="n">${j.i+1}. ${ST[j.i].y.replace('년','')}</span><span><b>${PI[j.pl].ko}</b> — ${ST[j.i].t}${j.e[3]?`<br><span style="color:var(--mut);font-size:13px">${j.e[3]}</span>`:''}</span></li>`).join('')}</ul>`;return}
+sideEl.innerHTML=`<div class="ey">${si+1} / ${ST.length} · ${s.y}</div><h2>${s.t}</h2><div class="kick">${s.k}</div><p class="sum">${s.s}</p><h3>전투와 사건</h3><div class="bts">${s.b.map(b=>`<button data-fly="${b[0]}">⚔ ${b[1]}</button>`).join('')}</div><h3>이 무렵 인물의 위치 (누르면 행적 보기)</h3>${s.p.map(e=>`<button class="pp" data-char="${e[0]}">${tokH(e[0],cf(s,e))}<span><b>${CI[e[0]].ko}</b><span class="at">${PI[e[1]].ko}</span>${e[3]?`<span class="nt">${e[3]}</span>`:''}</span></button>`).join('')}`;
+}
+sideEl.addEventListener('click',ev=>{const t=ev.target.closest('[data-char],[data-fly],[data-go],#bk');if(!t)return;if(t.id==='bk'){select(null);return}if(t.dataset.char)select(t.dataset.char);else if(t.dataset.fly)fly(PI[t.dataset.fly].xy,3);else if(t.dataset.go){si=+t.dataset.go;drawStage()}});
+const PIC={};
+const getPic=cid=>{if(PIC[cid]!==undefined)return PIC[cid];let v=null;try{v=localStorage.getItem('sgpic:'+cid)}catch(e){}return PIC[cid]=v};
+sideEl.addEventListener('change',ev=>{const inp=ev.target.closest('#pup');if(!inp||!inp.files[0]||!selC)return;const cid=selC,fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const cv=document.createElement('canvas');cv.width=208;cv.height=248;const x=cv.getContext('2d'),r=Math.max(208/im.width,248/im.height),w=im.width*r,h=im.height*r;x.drawImage(im,(208-w)/2,(248-h)/2,w,h);const u=cv.toDataURL('image/jpeg',.82);PIC[cid]=u;try{localStorage.setItem('sgpic:'+cid,u)}catch(e){}if(selC===cid)side()};im.src=fr.result};fr.readAsDataURL(inp.files[0])});
+sideEl.addEventListener('click',ev=>{if(ev.target.closest('#pclr')&&selC){PIC[selC]=null;try{localStorage.removeItem('sgpic:'+selC)}catch(e){}side()}});
+function select(cid){selC=cid;closeCard();drawTokens();drawRoutes();drawJourney();side();if(cid&&innerWidth<=900)sideEl.scrollIntoView({behavior:'smooth',block:'start'});if(cid){const J=journey(cid);if(J.length){const xs=J.map(j=>PI[j.pl].xy);fitTo(xs)}}}
+
+/* ---------- 연표 ---------- */
+const stripEl=document.getElementById('strip');
+stripEl.innerHTML=ST.map((s,i)=>`<button class="st" data-i="${i}"><small>${i+1} · ${s.y}</small><span>${s.t}</span></button>`).join('');
+function strip(){stripEl.querySelectorAll('.st').forEach((b,i)=>{b.classList.toggle('cur',i===si);if(i===si)b.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'})})}
+stripEl.addEventListener('click',e=>{const b=e.target.closest('.st');if(b){si=+b.dataset.i;drawStage()}});
+const go=d=>{si=Math.max(0,Math.min(ST.length-1,si+d));drawStage()};
+document.getElementById('prev').onclick=()=>go(-1);document.getElementById('next').onclick=()=>go(1);
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);else if(e.key==='Escape'){closeCard();if(selC)select(null)}});
+
+/* ---------- 범례·레이어 ---------- */
+function legend(){const s=ST[si],fs=new Set([...Object.values(s.own),...s.p.map(e=>cf(s,e))]);document.getElementById('legend').innerHTML=[...fs].map(f=>`<span><i style="background:${col(f)}"></i>${fname(s,f)}</span>`).join('')}
+const lyEl=document.getElementById('layers');
+lyEl.innerHTML=LY.map(([k,n])=>`<button class="chip" data-l="${k}" aria-pressed="${!!on[k]}">${n}</button>`).join('');
+function applyLy(){const m={city:['gcity'],terr:['gterr'],tok:['gtok'],route:['groute'],prov:['gprovl','gbord'],ter:['gmtn','gterl','grelief']};for(const k in m)m[k].forEach(id=>document.getElementById(id).style.display=on[k]?'':'none');document.querySelectorAll('#gprov path').forEach(p=>{p.setAttribute('fill-opacity',on.prov?.46:0)})}
+lyEl.addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const k=b.dataset.l;on[k]=on[k]?0:1;b.setAttribute('aria-pressed',!!on[k]);applyLy();save()});
+
+/* ---------- 정보 카드 ---------- */
+const card=document.getElementById('card');
+function closeCard(){card.classList.add('hide')}
+function cityCard(id){const p=PI[id],s=ST[si],f=s.own[id];const app=ST.map((t,i)=>(t.at[id]||t.bi[id])?i:-1).filter(i=>i>=0);
+card.innerHTML=`<button class="x" aria-label="닫기">×</button><h4>${p.ko}<span class="hz">${p.hz}</span></h4><div class="md">오늘날 ${p.md}${f?` · 지금은 <b style="color:${col(f)}">${fname(s,f)}</b>의 땅`:''}</div><p>${p.nt}</p>${s.bi[id]?`<p style="color:#9e1f15;font-weight:700">⚔ ${s.bi[id]}</p>`:''}${s.at[id]?`<p><b>지금 여기:</b> ${s.at[id].map(c=>CI[c].ko).join(', ')}</p>`:''}${app.length?`<div class="md" style="margin-top:10px">이 곳이 등장하는 단계</div><div class="sl">${app.map(i=>`<button data-go="${i}" class="${i===si?'cur':''}">${i+1}. ${ST[i].t}</button>`).join('')}</div>`:''}`;card.classList.remove('hide')}
+function provCard(id){const p=PROV.find(q=>q[0]===id);card.innerHTML=`<button class="x" aria-label="닫기">×</button><h4>${p[1]}<span class="hz">${p[2]}</span></h4><div class="md">${p[5]}</div><p>${p[6]}</p>`;card.classList.remove('hide')}
+card.addEventListener('click',e=>{if(e.target.closest('.x'))closeCard();const b=e.target.closest('[data-go]');if(b){si=+b.dataset.go;drawStage();cityCard(card.dataset.id)}});
+
+/* ---------- 확대·이동 ---------- */
+const clampV=()=>{vb.w=Math.min(W*1.15,Math.max(W/7,vb.w));vb.h=vb.w*svg.clientHeight/svg.clientWidth;vb.x=Math.min(W-vb.w*.3,Math.max(-vb.w*.7,vb.x));vb.y=Math.min(H-vb.h*.3,Math.max(-vb.h*.7,vb.y))};
+let rq=0;
+function applyV(){clampV();svg.setAttribute('viewBox',`${vb.x.toFixed(1)} ${vb.y.toFixed(1)} ${vb.w.toFixed(1)} ${vb.h.toFixed(1)}`);const uu=vb.w/svg.clientWidth;svg.style.setProperty('--u',uu.toFixed(4));svg.classList.toggle('zin',uu<.75);if(!rq)rq=requestAnimationFrame(()=>{rq=0;drawRoutes()})}
+function fit(){const r=svg.clientWidth/svg.clientHeight;if(W/H>r){vb.w=W;vb.h=W/r;vb.x=0;vb.y=(H-vb.h)/2}else{vb.h=H;vb.w=H*r;vb.y=0;vb.x=(W-vb.w)/2}applyV()}
+function anim(t){const a={...vb},t0=performance.now();const st=n=>{const k=Math.min(1,(n-t0)/600),e=1-Math.pow(1-k,3);for(const q in t)vb[q]=a[q]+(t[q]-a[q])*e;applyV();if(k<1)requestAnimationFrame(st)};requestAnimationFrame(st)}
+function fly(xy,z){const w=W/z,h=w*svg.clientHeight/svg.clientWidth;anim({x:xy[0]-w/2,y:xy[1]-h/2,w,h})}
+function fitTo(xs){const x0=Math.min(...xs.map(p=>p[0])),x1=Math.max(...xs.map(p=>p[0])),y0=Math.min(...xs.map(p=>p[1])),y1=Math.max(...xs.map(p=>p[1]));const r=svg.clientWidth/svg.clientHeight;let w=Math.max(x1-x0+300,W*.42),h=Math.max(y1-y0+240,240);if(w/h>r)h=w/r;else w=h*r;anim({x:(x0+x1)/2-w/2,y:(y0+y1)/2-h/2,w,h})}
+const toMap=(cx,cy)=>{const r=svg.getBoundingClientRect();return[vb.x+(cx-r.left)/r.width*vb.w,vb.y+(cy-r.top)/r.height*vb.h]};
+function zoomAt(m,f){const nw=Math.min(W*1.15,Math.max(W/7,vb.w/f)),k=nw/vb.w;vb.x=m[0]-(m[0]-vb.x)*k;vb.y=m[1]-(m[1]-vb.y)*k;vb.w=nw;applyV()}
+document.getElementById('zin').onclick=()=>zoomAt([vb.x+vb.w/2,vb.y+vb.h/2],1.5);
+document.getElementById('zout').onclick=()=>zoomAt([vb.x+vb.w/2,vb.y+vb.h/2],1/1.5);
+document.getElementById('zfit').onclick=()=>{const r=svg.clientWidth/svg.clientHeight;W/H>r?anim({x:0,y:(H-W/r)/2,w:W,h:W/r}):anim({x:(W-H*r)/2,y:0,w:H*r,h:H})};
+svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(toMap(e.clientX,e.clientY),Math.exp(-e.deltaY*.0018))},{passive:false});
+const ptr=new Map();let down=null,pinch=null;
+svg.addEventListener('pointerdown',e=>{ptr.set(e.pointerId,[e.clientX,e.clientY]);if(ptr.size===1)down={x:e.clientX,y:e.clientY,t:performance.now(),tg:e.target,moved:false};else down&&(down.moved=true);if(ptr.size===2){const[a,b]=[...ptr.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])}}svg.setPointerCapture(e.pointerId)});
+svg.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const prev=ptr.get(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);if(ptr.size===2&&pinch){const[a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);const r=svg.getBoundingClientRect(),mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;const pm=[(prev[0]+(e.pointerId===[...ptr.keys()][0]?b[0]:a[0]))/2,(prev[1]+(e.pointerId===[...ptr.keys()][0]?b[1]:a[1]))/2];vb.x-=(mx-pm[0])/r.width*vb.w;vb.y-=(my-pm[1])/r.height*vb.h;zoomAt(toMap(mx,my),d/pinch.d);pinch.d=d;return}if(ptr.size===1){const r=svg.getBoundingClientRect();const dx=e.clientX-prev[0],dy=e.clientY-prev[1];if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>6){down.moved=true;svg.classList.add('drag')}if(down&&down.moved){vb.x-=dx/r.width*vb.w;vb.y-=dy/r.height*vb.h;applyV()}}});
+const up=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;if(ptr.size===0){svg.classList.remove('drag');if(down&&!down.moved&&e.type==='pointerup')tap(down.tg);down=null}};
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+function tap(tg){const t=tg.closest&&tg.closest('[data-char],[data-city],[data-prov]');if(!t){closeCard();return}if(t.dataset.char){select(selC===t.dataset.char?null:t.dataset.char)}else if(t.dataset.city){card.dataset.id=t.dataset.city;cityCard(t.dataset.city)}else if(t.dataset.prov)provCard(t.dataset.prov)}
+new ResizeObserver(()=>{const cx=vb.x+vb.w/2,cy=vb.y+vb.h/2;vb.h=vb.w*svg.clientHeight/svg.clientWidth;vb.x=cx-vb.w/2;vb.y=cy-vb.h/2;applyV()}).observe(svg);
+
+fit();applyLy();drawStage();
+}
+</script>
+</body>
+</html>
